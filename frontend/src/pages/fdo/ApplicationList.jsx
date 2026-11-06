@@ -27,6 +27,22 @@ const APP_TYPES = [
   { value: 'PARCEL_INFO_UPDATING', label: 'Parcel Info Updating' }
 ];
 
+const TXN_TYPES_BY_APPLICATION = {
+  FIRST_REGISTRATION: ['REGISTRATION_OF_LEASEHOLD', 'REGISTRATION_OF_OLD_POSSESSION', 'REGISTRATION_OF_URBAN_FARM', 'REGISTRATION_OF_LANDHOLDING_NO_USERIGHT'],
+  SUBSEQUENT_REGISTRATION: ['MORTGAGE_REGISTRATION', 'MORTGAGE_CANCELLATION', 'COURT_INJUNCTION_REGISTRATION', 'COURT_INJUNCTION_CANCELLATION', 'GENERAL_RESTRICTION_REGISTRATION', 'GENERAL_RESTRICTION_CANCELLATION'],
+  PARCEL_RESIZE: ['PARCEL_SPLIT', 'PARCEL_MERGE', 'PARCEL_BOUNDARY_CHANGE'],
+  INFORMATION_PROVISION: ['PRINT_REGISTRATION_EXTRACT', 'PRINT_CADASTRAL_EXTRACT', 'PRINT_NEW_TITLE', 'REPLACE_DAMAGED_TITLE', 'REPLACE_LOST_TITLE'],
+  TRANSFER_OF_RIGHT: ['TRANSFER_PUBLIC_TO_PRIVATE', 'TRANSFER_PRIVATE_TO_PUBLIC', 'TRANSFER_PRIVATE_TO_PRIVATE'],
+  MODIFY_PARTY: ['MODIFY_REGISTERED_PARTY'],
+  MODIFY_RRR: ['MODIFY_REGISTERED_RIGHT', 'MODIFY_REGISTERED_MORTGAGE', 'MODIFY_REGISTERED_INJUNCTION'],
+  EASEMENT_REGISTRATION: ['REGISTER_SERVITUDE'],
+  BUILD_NEW_FEATURE: ['CREATE_BUILDING', 'CREATE_CORNER_POINT', 'CREATE_BOUNDARY_LINE'],
+  CHANGE_LAND_USE: ['CHANGE_LAND_USE'],
+  CORRECTION_RRR: ['CORRECTION_REGISTERED_RIGHT', 'CORRECTION_REGISTERED_INJUNCTION', 'CORRECTION_REGISTERED_MORTGAGE'],
+  CORRECTION_PARTY: ['CORRECTION_REGISTERED_PARTY'],
+  PARCEL_INFO_UPDATING: ['PARCEL_INFO_UPDATE']
+};
+
 export default function ApplicationList() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -52,7 +68,7 @@ export default function ApplicationList() {
   const [isLoadingReceipt, setIsLoadingReceipt] = useState(false);
   const [receiptType, setReceiptType] = useState('ACKNOWLEDGMENT'); // ACKNOWLEDGMENT or REJECTION
   const [showNewTxnModal, setShowNewTxnModal] = useState(false);
-  const [selectedTxnType, setSelectedTxnType] = useState('REGISTRATION_OF_LEASEHOLD');
+  const [selectedTxnType, setSelectedTxnType] = useState('');
 
   const updateActionMenuPosition = (trigger) => {
     if (!trigger) return;
@@ -175,6 +191,11 @@ export default function ApplicationList() {
   };
 
   const handleCreateTransaction = async () => {
+    if (!selectedTxnType) {
+      toast.error('Please select a transaction type');
+      return;
+    }
+
     try {
       await API.post('/transactions', {
         application_id: selectedApp.id,
@@ -187,6 +208,13 @@ export default function ApplicationList() {
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to create transaction');
     }
+  };
+
+  const openNewTransactionModal = (application) => {
+    setSelectedApp(application);
+    setSelectedTxnType('');
+    setShowNewTxnModal(true);
+    setOpenActionId(null);
   };
 
   const handleAcceptApp = async (appId) => {
@@ -404,7 +432,7 @@ export default function ApplicationList() {
                             {status === 'SUBMITTED' && (
                               <>
                                 <button
-                                  onClick={() => { setSelectedApp(a); setShowNewTxnModal(true); setOpenActionId(null); }}
+                                  onClick={() => openNewTransactionModal(a)}
                                   className="w-full px-3 py-2 text-blue-700 hover:bg-blue-50 font-semibold flex items-center gap-2"
                                 >
                                   <Plus className="w-3.5 h-3.5 text-blue-600" /> + New Transaction
@@ -446,7 +474,7 @@ export default function ApplicationList() {
                             {status === 'IN_PROGRESS' && (
                               <>
                                 <button
-                                  onClick={() => { setSelectedApp(a); setShowNewTxnModal(true); setOpenActionId(null); }}
+                                  onClick={() => openNewTransactionModal(a)}
                                   className="w-full px-3 py-2 text-blue-700 hover:bg-blue-50 font-semibold flex items-center gap-2"
                                 >
                                   <Plus className="w-3.5 h-3.5 text-blue-600" /> + New Transaction
@@ -611,17 +639,16 @@ export default function ApplicationList() {
                   onChange={e => setSelectedTxnType(e.target.value)}
                   className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs"
                 >
-                  <option value="REGISTRATION_OF_LEASEHOLD">Registration of Leasehold</option>
-                  <option value="REGISTRATION_OF_OLD_POSSESSION">Registration of Old Possession</option>
-                  <option value="PARCEL_SPLIT">Parcel Split</option>
-                  <option value="MORTGAGE_REGISTRATION">Mortgage Registration</option>
-                  <option value="TRANSFER_PRIVATE_TO_PRIVATE">Transfer Private to Private</option>
+                  <option value="">Select Type</option>
+                  {(TXN_TYPES_BY_APPLICATION[selectedApp.application_type || selectedApp.applicationType] || []).map((type) => (
+                    <option key={type} value={type}>{type.replace(/_/g, ' ')}</option>
+                  ))}
                 </select>
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setShowNewTxnModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 font-semibold text-xs rounded-lg">Cancel</button>
-              <button onClick={handleCreateTransaction} className="px-4 py-2 bg-blue-700 text-white font-bold text-xs rounded-lg shadow">Create Transaction</button>
+              <button onClick={handleCreateTransaction} disabled={!selectedTxnType} className="px-4 py-2 bg-blue-700 text-white font-bold text-xs rounded-lg shadow disabled:opacity-50 disabled:cursor-not-allowed">Create Transaction</button>
             </div>
           </div>
         </div>

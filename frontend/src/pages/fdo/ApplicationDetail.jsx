@@ -11,7 +11,15 @@ const TXN_TYPES = {
   SUBSEQUENT_REGISTRATION: ['MORTGAGE_REGISTRATION','MORTGAGE_CANCELLATION','COURT_INJUNCTION_REGISTRATION','COURT_INJUNCTION_CANCELLATION','GENERAL_RESTRICTION_REGISTRATION','GENERAL_RESTRICTION_CANCELLATION'],
   PARCEL_RESIZE: ['PARCEL_SPLIT','PARCEL_MERGE','PARCEL_BOUNDARY_CHANGE'],
   INFORMATION_PROVISION: ['PRINT_REGISTRATION_EXTRACT','PRINT_CADASTRAL_EXTRACT','PRINT_NEW_TITLE','REPLACE_DAMAGED_TITLE','REPLACE_LOST_TITLE'],
+  TRANSFER_OF_RIGHT: ['TRANSFER_PUBLIC_TO_PRIVATE','TRANSFER_PRIVATE_TO_PUBLIC','TRANSFER_PRIVATE_TO_PRIVATE'],
+  MODIFY_PARTY: ['MODIFY_REGISTERED_PARTY'],
   MODIFY_RRR: ['MODIFY_REGISTERED_RIGHT','MODIFY_REGISTERED_MORTGAGE','MODIFY_REGISTERED_INJUNCTION'],
+  EASEMENT_REGISTRATION: ['REGISTER_SERVITUDE'],
+  BUILD_NEW_FEATURE: ['CREATE_BUILDING','CREATE_CORNER_POINT','CREATE_BOUNDARY_LINE'],
+  CHANGE_LAND_USE: ['CHANGE_LAND_USE'],
+  CORRECTION_RRR: ['CORRECTION_REGISTERED_RIGHT','CORRECTION_REGISTERED_INJUNCTION','CORRECTION_REGISTERED_MORTGAGE'],
+  CORRECTION_PARTY: ['CORRECTION_REGISTERED_PARTY'],
+  PARCEL_INFO_UPDATING: ['PARCEL_INFO_UPDATE'],
 };
 
 export default function ApplicationDetail() {
@@ -129,6 +137,11 @@ export default function ApplicationDetail() {
     } finally {
       setIsCreatingTxn(false);
     }
+  };
+
+  const openTransactionModal = () => {
+    setTxnType('');
+    setShowTxn(true);
   };
 
   // Digitization functions
@@ -297,7 +310,7 @@ export default function ApplicationDetail() {
         <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
           {app.status === 'SUBMITTED' && (
             <>
-              <button className="btn btn-primary" onClick={() => setShowTxn(true)}><ListChecks size={16} /> New Transaction</button>
+              <button className="btn btn-primary" onClick={openTransactionModal}><ListChecks size={16} /> New Transaction</button>
               <button className="btn btn-danger" onClick={() => navigate(`/applications/${id}/reject`)}><XCircle size={16} /> Reject</button>
             </>
           )}
@@ -684,7 +697,7 @@ export default function ApplicationDetail() {
                 disabled={isCreatingTxn}
               >
                 <option value="">Select Type</option>
-                {(TXN_TYPES[app.application_type] || []).map(t => <option key={t} value={t}>{t.replace(/_/g,' ')}</option>)}
+                {(TXN_TYPES[app.application_type || app.applicationType] || []).map(t => <option key={t} value={t}>{t.replace(/_/g,' ')}</option>)}
               </select>
             </div>
             <button 

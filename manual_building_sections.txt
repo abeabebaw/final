@@ -1,0 +1,204 @@
+--- PAGE 4 ---\n1.3.2. Printing title certificate ............................................................................................................................ 65 
+1.3.3. Printing confirmation letters.................................................................................................................. 67 
+3. Real Estate Cadastre System (RECS) ................................................................................................... 69 
+3.1. Logging to RECS ........................................................................................................................................ 69 
+3.2. RECS User Interface ................................................................................................................................... 70 
+3.3. Working With Transaction inside RECS Application ..................................................................... 73 
+3.3.1. Initiating a Transaction in RECS ............................................................................................................ 73 
+3.3.2. Loading a Transaction in RECS ............................................................................................................. 75 
+3.3.3. Remove Transaction Data from Layer Panel ................................................................................... 76 
+3.3.4. Importing Survey Data ............................................................................................................................. 77 
+3.3.5. Splitting a Parcel ........................................................................................................................................ 78 
+3.3.6. Merging Parcels .......................................................................................................................................... 80 
+3.3.7. Creating Border Point .............................................................................................................................. 82 
+3.3.8. Creating a Building .................................................................................................................................... 83 
+3.3.9. Creating Servitude ..................................................................................................................................... 85 
+3.3.10. Preparing Map Print.................................................................................................................................. 85 
+3.3.11. Preparing Cadastral Extract .................................................................................................................... 87 
+3.3.12. Creating Boundary Line ........................................................................................................................... 90 
+3.3.13. Change the Boundary of the Parcel .................................................................................................... 90 \n--- PAGE 11 ---\n Lost title certificate replacement 
+Modify registered RRR  Modify registered court injunction 
+ Modify registered right 
+ Modify registered mortgage 
+Easement registration   Registration of servitude or right of way 
+Build new feature  Create new building 
+ Create new corner point 
+ Create new parcel boundary line  
+Change land use   Change land use  
+Correction of registered RRR  Correction of registered right 
+ Correction of registered injunction 
+ Correction of registered mortgage 
+Correction of registered party  Correction of registered party  
+Parcel information updating  Parcel information update  
+ 
+1.2 Creating and viewing application 
+An application is created when an applicant submits a request for service at the city level 
+registration office. All applications must be submitted on top of a specific parcel. The 
+information about the parcel can be obtained from the supporting documents that will be 
+provided by the applicant.  
+During application creation the following information is captured: \n--- PAGE 19 ---\no Register right (right can be lease, old possession, urban farm land and 
+government owned) 
+o Modify right  
+o Create condominium units  
+ Senior Registration Officer (SRO):Senior Registration Officer is mainly responsible  
+o Approving or rejecting or cancelling transactions  
+o Printing title certificates  
+o Preparing various extracts  
+ GIS Officer (GO): GIS Officer is responsible for  
+o Splitting a parcel 
+o Merging parcels  
+o Creating parcel corner point  
+o Modifying the parcel shape  
+o Creating servitude geometry  
+o Creating building  
+o Creating topology  
+ Senior GIS Officer (SGO):  Senior GIS Officer’s task is to approving or rejecting or 
+canceling the work done by the GIS Officer. 
+1.7 CRPRS User Modules 
+The following are the user modules of CRPRS.  \n--- PAGE 56 ---\ndisplay error message. Hence correct it based on message. 
+..
+ 
+7.3.10. Registering General Restriction 
+Unlike specific restriction type  such as mortgage  there are general restrictions and 
+responsibilities that exist on top of a parcel. For example, all property owners of a specific 
+historical building might have the responsibility to maintain the building and the restriction not 
+to demolish and build a new building. 
+A registration officer has to follow the following steps to registering general restriction on top 
+of the registered parcel: 
+1. Create subsequent registration application (as illustrated on section 2.2.1) 
+\n--- PAGE 71 ---\n 
+ 
+3.2.1. Task toolbar  
+ Save task- used to save finished task  
+3.2.2. Digitizing toolbar  
+ Toggle Editing –Toggles editing mode on/off 
+ Undo Edit – Undo map editing to previous state 
+ Redo Edit – Redo map editing to previous state 
+ Split features Tool – Splits features of active map layer 
+ Merge features – Merge selected features on the active map layer 
+ Node Tool – Resizes features based on the user requirement 
+\n--- PAGE 73 ---\n3.2.5. Transaction Toolbar  
+ Initiate transaction: beginning the created task 
+ Load transaction: loading the task 
+ Remove transaction: used to remove created transaction  
+ Save transaction: save the current transaction layer 
+ Save and finish transaction: finish the current transaction layer 
+ Cancel transaction: cancel the current transaction layer. 
+ Accept/Approve transaction: approve the current transaction layer 
+ Reject transaction: reject the current transaction layer. 
+ Roll back: backing the task in to the beginning  
+3.2.6. Draw polygon Toolbar  
+ Draw border point: which it is a tool used to draw border point on the map 
+ Draw boundary line: which it is a tool used to draw boundary line on the map 
+ Draw polygon: which it is a tool used to draw polygon on the map 
+ 
+3.3. Working With Transaction inside RECS Application 
+3.3.1. Initiating a Transaction in RECS 
+In CRPRS all applications and transactions are created by the Front Desk Officer (FDO). All 
+transactions that contain spat ial data editing or manipulation (e.g. parcel split) will appear in 
+RECS application in the transaction list window. So, the RECS user which is the GIS Officer (GO) 
+\n--- PAGE 79 ---\nA GIS officer has to follow steps below in order to split a desired parcel:  
+1. Initiate and Load a created transaction (as illustrated in section 3.3.1. and 3.3.2). 
+2. Right click on transaction and click documents or click on documents symbol  on 
+the tool bar. Helps to know overview of the created transaction.  
+3. Add surveyed data by following the above step.  
+4. Then after displays a desired x, y coordinate on the preferred parcel. 
+5. Select parcel layer under layers panel and click on toggle editing tool.  
+6. Click on split feature tool under editing tool bar , and drag the mouse cursor to the 
+desired points on the map.  
+7. Then join the points by clicking on the point. 
+8. Click on edit feature  to modify attribute information of each separated parcels. 
+9. Click on one of the separated map. Then, fill all necessary information  and click ok  as 
+shown on the map below. 
+10. Right click on the transaction and then click on save transaction layer. 
+11. If a splitting task completed successfully, right click on the transaction and click on save 
+and finish transaction. 
+After completing the splitting process  there will be two new parcels. The new unique parcel ids 
+for the new parcels will be generated by the system when the task has been successfully 
+finished.  
+Note: IF the system failed to split  
+\n--- PAGE 83 ---\n3. Right click on Border Point Layer under layer panel and click on Toggle Editing Tool: 
+Draw Border Point Tool turn into active. 
+4. Click on Draw Border Point Tool on the tool bar menu. 
+5. Create Corner Points on the map by clicking on the desired place. 
+6. Right click on the Transaction and then click on Save Transaction Layer.  
+7. If a corner point task finished successfully, Right Click on the transaction and click on 
+Save and Finish Transaction. 
+ 
+3.3.8. Creating a Building 
+In a  RECS environment there are several tools for  creating new feature s such as buildings, 
+border points, and boundary line. After finishing new building feature transaction process by the 
+\n--- PAGE 84 ---\nFront Desk Officer , a GIS Officer can continue by initiating the task. Then, in order to create 
+building feature on the preferred parcel, a GIS officer has to follow steps below: 
+1. Initiate and Load a created transaction (as illustrated in section 3.3.1. and 3.3.2). 
+2. Right click on transaction and click documents or click on documents symbol  on 
+the tool bar. Helps to know overview of the created transaction.  
+3. Right click on Building Layer under layer panel and click on Toggle Editing Tool: Draw 
+Polygon Tool turn in to active. 
+4. Click on Draw Polygon Tool on the tool bar. 
+5. Crate a Building Feature on the parcel. To finishing a task, make right click on the map. 
+6. Right click on the Transaction and click Save Transaction Layer.  
+7. If the task finished, right click on the transaction and click on Save and Finish the Task.  
+ 
+\n--- PAGE 85 ---\n3.3.9. Creating Servitude 
+As sated Urban Landholding Adjudication and Registration Regulation 324, article 46, 
+information related to servitude or right of way shall be registered if an agreement for servitude 
+or right of way is reached in a registration form.  In Ethiopian Land Administration Domain 
+Model, drainage, electric line, gas pipe line , telecom cable and water line are defined as 
+servitude type . Therefore, RECS a llows creating new servitude feature  on the cadastral map. 
+After finishing servitude transaction process by the Front Desk officer, a GIS Officer can create 
+new servitude feature following the steps below. 
+1. Initiate and Load a created transaction (as illustrated in section 3.3.1. and 3.3.2). 
+2. Right click on transaction and click documents or click on documents symbol  on 
+the tool bar. Helps to know overview of the created transaction.  
+3. Right c lick on Servitude Layer under lay er panel and click on Toggle Editing Tool : 
+Draw Polygon Tool turn in to active. 
+4. Click on Draw Polygon Tool on the tool bar. 
+5. Crate Servitude Feature on the parcel. To finishing a task, make right click on the map. 
+6. Right click on the Transaction and click on Save Transaction Layer.  
+7. If the task finished, right click on the transaction and click on Save and Finish the Task 
+3.3.10.  Preparing Map Print 
+Several map print  about individual  parcel or small area or entire city  can be requested by 
+different parties. As defined on the legal cadastre standard a map print has to contain  several 
+\n--- PAGE 90 ---\n3.3.12. Creating Boundary Line  
+1. Initiate and Load a created transaction (as illustrated in section 3.3.1. and 3.3.2). 
+2. Right click on transaction and click documents or click on documents symbol  on 
+the tool bar. Helps to know overview of the created transaction.  
+3. Right click on Boundary Line Layer under layer panel and click on Toggle Editing Tool: 
+Draw Boundary Line Tool turns in to active. 
+4. Click on Draw Boundary Line Tool on the tool bar. 
+5. Create Boundary Line on the parcel. To finishing a task, make right click on the map. 
+6. Right click on the Transaction and click on Save Transaction Layer.  
+7. If the task finished, right click on the transaction and click on Save and Finish the Task 
+ 
+3.3.13. Change the Boundary of the Parcel  
+Due to different reasons existed boundary of a parcel may changing its shape and area in to 
+new. RECS allows being able to handle this modification of parcel boundary by initializing the 
+transaction. When a user creates change the boundary of the parcel  transaction, the selected 
+features will be locked  on the map canvas. A locked feature cannot be used in another task 
+before formed task completed. (After finishing a created task, all locked features will be 
+unlocked). Accordingly, when a user initiates change boundary transaction, the selected parcels 
+and all surrounding parcels are selected and locked. This is to ensure that the topology of all 
+parcels remains valid in case of new or deleted vertices. When loading the task the working data 
+will contain all locked parcels. But only the initial selected parcels can be modified. Therefore, a 
+\n--- PAGE 91 ---\nGIS officer has to follow the following steps in order to create boundary line change on the 
+preferred parcel.  
+1. Initiate and Load a created transaction (as illustrated in section 3.3.1. and 3.3.2). 
+2. Right click on transaction and click documents or click on documents symbol  on the 
+tool bar. Helps to know overview of the created transaction. 
+3. Click on Toggle Editing Tool on the toolbar: Node Tool  turns into active. 
+4. Click on Node Tool on the tool bar. 
+5. Drag Selected Vertex of selected parcel on the desired place. 
+6. Right click on the Transaction and click on Save Transaction Layer.  
+7. If the task finished, right click on the transaction and click on Save and Finish the Task. 
+ 
+\n--- PAGE 136 ---\nThe user then has to select the city and insert application ID as described in the 
+acknowledgment receipt. 
+ 
+The user then has to press search button to get information. The information contains the 
+application type, applicant full name and application status.  
+ 
+7.3.6. Layers page 
+The geographic data of different cities is listed as layers. For example, city boundaries, parcels, 
+buildings and other geographic data layer lists are displayed when  the user clicks Layers link in 
+the home page.  This is the Layers page. 

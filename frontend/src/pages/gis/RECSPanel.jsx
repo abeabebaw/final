@@ -362,7 +362,7 @@ function MapDrawHandler({
   const splitDragRef = useRef(null);
   const splitCallbacksRef = useRef({});
   splitCallbacksRef.current = { onSplitDragStart, onSplitDragMove, onSplitComplete };
-  const drawing = activeTool === 'draw_polygon' || activeTool === 'draw_line' || activeTool === 'draw_point';
+  const drawing = activeTool === 'draw_polygon' || activeTool === 'draw_building' || activeTool === 'draw_line' || activeTool === 'draw_point';
 
   useEffect(() => {
     if (drawing) {
@@ -450,16 +450,16 @@ function MapDrawHandler({
       L.DomEvent.stopPropagation(e.originalEvent);
       const point = { lat: e.latlng.lat, lng: e.latlng.lng };
       if (activeTool === 'draw_point') onDrawPoint(point);
-      if (activeTool === 'draw_polygon' || activeTool === 'draw_line') onAddVertex(point);
+      if (activeTool === 'draw_polygon' || activeTool === 'draw_building' || activeTool === 'draw_line') onAddVertex(point);
     },
     dblclick(e) {
       if (!editingEnabled) return;
       L.DomEvent.stop(e.originalEvent);
-      if (activeTool === 'draw_polygon' || activeTool === 'draw_line') onFinishShape();
+      if (activeTool === 'draw_polygon' || activeTool === 'draw_building' || activeTool === 'draw_line') onFinishShape();
     },
     contextmenu(e) {
       if (!editingEnabled) return;
-      if (activeTool === 'draw_polygon' || activeTool === 'draw_line') {
+      if (activeTool === 'draw_polygon' || activeTool === 'draw_building' || activeTool === 'draw_line') {
         L.DomEvent.preventDefault(e.originalEvent);
         onFinishShape();
       }
@@ -811,9 +811,10 @@ export default function RECSPanel() {
   }, []);
 
   const loadBackendData = async () => {
-    const [txRes, prcRes] = await Promise.allSettled([
+    const [txRes, prcRes, bldgRes] = await Promise.allSettled([
       client.get('/transactions'),
-      client.get('/parcels', { params: { city: 'Kombolcha' } })
+      client.get('/parcels', { params: { city: 'Kombolcha' } }),
+      client.get('/buildings')
     ]);
 
     if (txRes.status === 'fulfilled' && Array.isArray(txRes.value.data)) {
@@ -858,6 +859,15 @@ export default function RECSPanel() {
         ? prcRes.reason?.response?.data?.message || prcRes.reason?.message
         : 'The server returned an unexpected parcel response';
       toast.error(`Could not load Kombolcha parcels: ${reason}`);
+    }
+
+    if (bldgRes.status === 'fulfilled' && Array.isArray(bldgRes.value.data)) {
+      setBuildings(bldgRes.value.data.map(building => ({
+        id: building.id,
+        parcelId: building.parcel_id || building.parcelId,
+        buildingNumber: building.building_number || building.buildingNumber,
+        coordinates: wktToLatLngs(building.geometry_wkt || building.geometryWkt)
+      })).filter(building => building.coordinates.length >= 3));
     }
   };
 
@@ -1157,7 +1167,7 @@ export default function RECSPanel() {
     toast.success(`Topology check complete: ${errors.filter(e => !e.id.startsWith('clean')).length} errors found.`);
   };
 
-  const isDrawingTool = activeTool === 'draw_polygon' || activeTool === 'draw_line' || activeTool === 'draw_point';
+  const isDrawingTool = activeTool === 'draw_polygon' || activeTool === 'draw_building' || activeTool === 'draw_line' || activeTool === 'draw_point';
 
   const activateDrawTool = (tool) => {
     setActiveTool(tool);
@@ -1165,6 +1175,8 @@ export default function RECSPanel() {
     setSketchPoints([]);
     if (tool === 'draw_polygon') {
       toast.success('Draw parcel: click vertices, double-click or right-click to close');
+    } else if (tool === 'draw_building') {
+      toast.success('Draw building footprint: click vertices, double-click or right-click to close');
     } else if (tool === 'draw_line') {
       toast.success('Draw boundary: click vertices, double-click to finish');
     } else {
@@ -1239,7 +1251,43 @@ export default function RECSPanel() {
         toast.error('Need at least 3 vertices to close a parcel polygon');
         return;
       }
-      applyPolygonToTask(sketchPoints.map(p => [p.lat, p.lng]));
+
+      const transaction = transactions.find(txn => txn.id === selectedTxnId);
+      if (transaction?.transactionType !== 'CREATE_BUILDING') {
+        applyPolygonToTask(sketchPoints.map(p => [p.lat, p.lng]));
+        return;
+      }
+    }
+    if (activeTool === 'draw_building' || activeTool === 'draw_polygon') {
+      if (sketchPoints.length < 3) {
+        toast.error('Need at least 3 vertices to close a building footprint');
+        return;
+      }
+
+      const transaction = transactions.find(txn => txn.id === selectedTxnId);
+      const target = findTaskParcel();
+      if (!transaction || loadedTxnData?.transactionId !== transaction.id || !target) {
+        toast.error('Load a CREATE_BUILDING transaction before drawing a building');
+        return;
+      }
+      if (transaction.transactionType !== 'CREATE_BUILDING') {
+        toast.error('The loaded transaction must be CREATE_BUILDING');
+        return;
+      }
+
+      const coordinates = sketchPoints.map(point => [point.lat, point.lng]);
+      const areaSqm = Number(polygonAreaSqm(coordinates).toFixed(2));
+      const buildingNumber = `BLDG-${Date.now().toString().slice(-6)}`;
+      setBuildings(previous => [...previous, {
+        id: `building-${Date.now()}`,
+        parcelId: target.id,
+        buildingNumber,
+        areaSqm,
+        transactionId: transaction.id,
+        coordinates
+      }]);
+      setSketchPoints([]);
+      toast.success(`Building ${buildingNumber} completed. Right-click the transaction and select Save Transaction Layer.`);
       return;
     }
     if (activeTool === 'draw_line') {
@@ -1860,7 +1908,8 @@ export default function RECSPanel() {
           </button>
           <button onClick={() => activateDrawTool('draw_point')} className={`p-1 rounded border ${activeTool === 'draw_point' ? 'bg-red-100 border-red-400' : 'hover:bg-slate-200 border-transparent'}`} title="Draw border point"><MapPin className="w-4 h-4 text-red-600" /></button>
           <button onClick={() => activateDrawTool('draw_line')} className={`p-1 rounded border ${activeTool === 'draw_line' ? 'bg-blue-100 border-blue-400' : 'hover:bg-slate-200 border-transparent'}`} title="Draw boundary line"><GitCommit className="w-4 h-4 text-slate-700" /></button>
-          <button onClick={() => activateDrawTool('draw_polygon')} className={`p-1 rounded border ${activeTool === 'draw_polygon' ? 'bg-emerald-100 border-emerald-400' : 'hover:bg-slate-200 border-transparent'}`} title="Draw polygon"><Pentagon className="w-4 h-4 text-emerald-700" /></button>
+          <button onClick={() => activateDrawTool('draw_polygon')} className={`p-1 rounded border ${activeTool === 'draw_polygon' ? 'bg-emerald-100 border-emerald-400' : 'hover:bg-slate-200 border-transparent'}`} title="Draw parcel polygon"><Pentagon className="w-4 h-4 text-emerald-700" /></button>
+          <button onClick={() => activateDrawTool('draw_building')} className={`p-1 rounded border ${activeTool === 'draw_building' ? 'bg-amber-100 border-amber-400' : 'hover:bg-slate-200 border-transparent'}`} title="Draw building footprint"><Pentagon className="w-4 h-4 text-amber-700" /></button>
           <button onClick={() => window.print()} className="p-1 rounded border border-transparent hover:border-slate-300 hover:bg-slate-200 text-slate-700" title="Print Map"><Printer className="w-4 h-4" /></button>
         </div>
       </div>
@@ -2212,9 +2261,31 @@ export default function RECSPanel() {
                   <Polygon 
                     key={parcel.id}
                     positions={parcel.coordinates}
-                    bubblingMouseEvents={activeTool !== 'select'}
+                    bubblingMouseEvents={!isDrawingTool && activeTool !== 'select'}
                     eventHandlers={{
-                      click: event => handleParcelClick(parcel, event)
+                      click: event => {
+                        if (isDrawingTool) {
+                          L.DomEvent.stop(event.originalEvent);
+                          const point = { lat: event.latlng.lat, lng: event.latlng.lng };
+                          if (activeTool === 'draw_point') {
+                            handleDrawPoint(point);
+                          } else {
+                            handleAddVertex(point);
+                          }
+                          return;
+                        }
+                        handleParcelClick(parcel, event);
+                      },
+                      dblclick: event => {
+                        if (!isDrawingTool || activeTool === 'draw_point') return;
+                        L.DomEvent.stop(event.originalEvent);
+                        handleFinishShape();
+                      },
+                      contextmenu: event => {
+                        if (!isDrawingTool || activeTool === 'draw_point') return;
+                        L.DomEvent.preventDefault(event.originalEvent);
+                        handleFinishShape();
+                      }
                     }}
                     pathOptions={{
                       color: strokeColor,

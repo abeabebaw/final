@@ -46,3 +46,4 @@ logs/
 # ─── Database ───
 *.db
 *.sqlite
+*.js.timestamp-*.mjs

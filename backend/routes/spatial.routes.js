@@ -20,4 +20,8 @@ router.delete('/border-points/:id', authenticate, authorize(...spatialRoles), ct
 router.post('/boundary-lines', authenticate, authorize(...spatialRoles), ctrl.createBoundaryLine);
 router.delete('/boundary-lines/:id', authenticate, authorize(...spatialRoles), ctrl.deleteBoundaryLine);
 
+// Building Footprints
+router.get('/buildings', authenticate, ctrl.getBuildings);
+router.post('/buildings', authenticate, authorize(...spatialRoles), ctrl.createBuilding);
+
 module.exports = router;

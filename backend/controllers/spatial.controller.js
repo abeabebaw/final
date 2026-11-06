@@ -10,6 +10,88 @@ const { createAuditLog } = require('../utils/audit');
  * boundary validation, and GeoJSON cadastral services.
  */
 
+// Building Footprints
+exports.getBuildings = async (req, res, next) => {
+  try {
+    const buildings = await prisma.building.findMany({
+      include: {
+        parcel: {
+          select: { id: true, parcelCode: true, city: true }
+        }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+
+    res.json(serialize(buildings));
+  } catch (err) {
+    console.error('Get buildings error:', err);
+    next(err);
+  }
+};
+
+exports.createBuilding = async (req, res, next) => {
+  try {
+    const { parcel_id, transaction_id, building_number, geometry_wkt, area_sqm } = req.body;
+
+    validateRequiredFields(req.body, ['parcel_id', 'transaction_id', 'building_number', 'geometry_wkt']);
+
+    if (!/^POLYGON\s*\(\(/i.test(geometry_wkt)) {
+      throw new ValidationError('Building geometry must be a valid WKT POLYGON');
+    }
+
+    const [parcel, transaction] = await Promise.all([
+      prisma.parcel.findUnique({ where: { id: parcel_id } }),
+      prisma.transaction.findUnique({ where: { id: transaction_id } })
+    ]);
+
+    if (!parcel) {
+      throw new NotFoundError('Parcel not found');
+    }
+    if (!transaction) {
+      throw new NotFoundError('Transaction not found');
+    }
+    if (transaction.transactionType !== 'CREATE_BUILDING') {
+      throw new ValidationError('A CREATE_BUILDING transaction is required to add a building footprint');
+    }
+    if (transaction.parcelId !== parcel_id) {
+      throw new ValidationError('The selected transaction is not assigned to this parcel');
+    }
+
+    const building = await prisma.building.create({
+      data: {
+        parcelId: parcel_id,
+        buildingNumber: building_number.trim(),
+        geometryWkt: geometry_wkt,
+        areaSqm: Number(area_sqm) || null
+      },
+      include: {
+        parcel: {
+          select: { id: true, parcelCode: true, city: true }
+        }
+      }
+    });
+
+    await createAuditLog({
+      userId: req.user?.id,
+      action: 'BUILDING_CREATED',
+      entityType: 'BUILDING',
+      entityId: building.id,
+      newValue: {
+        parcelId: parcel_id,
+        transactionId: transaction_id,
+        buildingNumber: building.buildingNumber,
+        areaSqm: building.areaSqm
+      },
+      req
+    });
+
+    res.status(201).json(serialize(building));
+  } catch (err) {
+    console.error('Create building error:', err);
+    next(err);
+  }
+};
+
 // Border Points
 exports.createBorderPoint = async (req, res, next) => {
   try {
