@@ -328,7 +328,7 @@ export default function ApplicationList() {
                 onChange={e => setSearch(e.target.value)}
                 className="w-full min-w-0 pl-8 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-blue-600 focus:bg-white md:w-64"
               />
-              <button type="submit" className="ml-2 px-3 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-semibold">
+              <button type="submit" className="ml-2 px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-semibold whitespace-nowrap min-w-[70px]">
                 Search
               </button>
             </form>
