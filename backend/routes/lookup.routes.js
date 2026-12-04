@@ -12,6 +12,8 @@ router.put('/values/:id', authenticate, authorize('ADMIN'), ctrl.updateValue);
 router.delete('/values/:id', authenticate, authorize('ADMIN'), ctrl.deleteValue);
 router.get('/required-documents', authenticate, ctrl.getRequiredDocuments);
 router.post('/required-documents', authenticate, authorize('ADMIN'), ctrl.addRequiredDocument);
+router.put('/required-documents/:id', authenticate, authorize('ADMIN'), ctrl.updateRequiredDocument);
+router.delete('/required-documents/:id', authenticate, authorize('ADMIN'), ctrl.deleteRequiredDocument);
 router.get('/business-rules', authenticate, ctrl.getBusinessRules);
 router.post('/business-rules', authenticate, authorize('ADMIN'), ctrl.addBusinessRule);
 

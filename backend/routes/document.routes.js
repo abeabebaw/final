@@ -20,9 +20,12 @@ const storage = multer.diskStorage({
 const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024 } });
 
 router.get('/search', authenticate, authorize('FDO','DO','RO','SRO','ADMIN'), ctrl.search);
+router.get('/officers', authenticate, authorize('FDO','DO','RO','SRO','ADMIN'), ctrl.getOfficers);
+router.get('/checkout-history', authenticate, authorize('FDO','DO','RO','SRO','ADMIN'), ctrl.getCheckoutHistory);
 router.get('/application/:applicationId', authenticate, ctrl.getByApplication);
 router.post('/upload', authenticate, authorize('FDO','DO','RO','SRO','ADMIN'), upload.single('file'), ctrl.upload);
 router.post('/:id/archive', authenticate, authorize('DO','ADMIN'), ctrl.archive);
+router.post('/:id/unarchive', authenticate, authorize('DO','ADMIN'), ctrl.unarchive);
 router.post('/:id/checkout', authenticate, authorize('FDO','DO','RO','ADMIN'), ctrl.checkout);
 router.post('/:id/checkin', authenticate, authorize('FDO','DO','RO','ADMIN'), ctrl.checkin);
 router.get('/:id/preview', authenticate, ctrl.preview);

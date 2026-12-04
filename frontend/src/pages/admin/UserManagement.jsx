@@ -66,7 +66,7 @@ export default function UserManagement() {
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <Users className="w-6 h-6 text-blue-600" /> System Administration: User Management
           </h2>
-          <p className="text-xs text-slate-500 font-medium">Manage CRPRS User Accounts, Role Assignments, and Security Access Lock/Unlock (Section 4.1)</p>
+          <p className="text-xs text-slate-500 font-medium">Manage CRPRS User Accounts, Role Assignments, and Security Access Lock/Unlock</p>
         </div>
         <button className="px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white font-medium text-xs rounded-lg flex items-center gap-2" onClick={() => { setEditing(null); setForm({ username:'', email:'', password:'', full_name:'', phone:'', role:'FDO' }); setShowForm(true); }}>
           <UserPlus className="w-4 h-4" /> Create New Account

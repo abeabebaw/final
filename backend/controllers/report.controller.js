@@ -64,14 +64,45 @@ exports.waitingTime = async (req, res, next) => {
 
 exports.employeePerformance = async (req, res, next) => {
   try {
+    const { year, month } = req.query;
+    const params = [];
+    let idx = 1;
+    let dateFilter = '';
+    if (year) {
+      dateFilter += ` AND EXTRACT(YEAR FROM COALESCE(t.delivered_at, t.approved_at, t.created_at))=$${idx++}`;
+      params.push(year);
+    }
+    if (month) {
+      dateFilter += ` AND EXTRACT(MONTH FROM COALESCE(t.delivered_at, t.approved_at, t.created_at))=$${idx++}`;
+      params.push(month);
+    }
+
     const result = await db.query(`
-      SELECT u.full_name, u.role, COUNT(t.id) as transactions_processed
+      SELECT u.full_name, u.role, COUNT(DISTINCT processed.transaction_id)::int as transactions_processed
       FROM users u
-      JOIN transactions t ON t.assigned_to = u.id
-      JOIN applications a ON a.id=t.application_id
-      JOIN parcels p ON p.id=COALESCE(t.parcel_id,a.parcel_id)
-      WHERE ${CITY_SCOPE} AND t.status IN ('APPROVED','DELIVERED')
-      GROUP BY u.id, u.full_name, u.role ORDER BY transactions_processed DESC`);
+      JOIN (
+        SELECT th.changed_by AS user_id, th.transaction_id
+        FROM transaction_history th
+        JOIN transactions t ON t.id = th.transaction_id
+        JOIN applications a ON a.id = t.application_id
+        JOIN parcels p ON p.id = COALESCE(t.parcel_id, a.parcel_id)
+        WHERE ${CITY_SCOPE}
+          AND th.changed_by IS NOT NULL
+          AND th.to_status <> 'CREATED'
+          AND (t.status IN ('APPROVED', 'DELIVERED') OR (t.status = 'NOT_IN_TASK' AND t.delivered_at IS NOT NULL))
+          ${dateFilter}
+        UNION
+        SELECT t.assigned_to AS user_id, t.id AS transaction_id
+        FROM transactions t
+        JOIN applications a ON a.id = t.application_id
+        JOIN parcels p ON p.id = COALESCE(t.parcel_id, a.parcel_id)
+        WHERE ${CITY_SCOPE}
+          AND t.assigned_to IS NOT NULL
+          AND (t.status IN ('APPROVED', 'DELIVERED') OR (t.status = 'NOT_IN_TASK' AND t.delivered_at IS NOT NULL))
+          ${dateFilter}
+      ) processed ON processed.user_id = u.id
+      GROUP BY u.id, u.full_name, u.role
+      ORDER BY transactions_processed DESC, u.full_name ASC`, params);
     res.json(result.rows);
   } catch (err) { next(err); }
 };
@@ -79,7 +110,7 @@ exports.employeePerformance = async (req, res, next) => {
 exports.propertyRightReport = async (req, res, next) => {
   try {
     const result = await db.query(`
-      SELECT r.right_type, COUNT(*) as count
+      SELECT r.right_type, COUNT(*)::int as count
       FROM rights r JOIN parcels p ON p.id=r.parcel_id
       WHERE ${CITY_SCOPE} AND r.status='ACTIVE'
       GROUP BY r.right_type ORDER BY count DESC`);
@@ -91,23 +122,57 @@ exports.propertyOwnerReport = async (req, res, next) => {
   try {
     const byAge = await db.query(`
       SELECT CASE
-        WHEN EXTRACT(YEAR FROM AGE(date_of_birth)) < 25 THEN '18-25'
-        WHEN EXTRACT(YEAR FROM AGE(date_of_birth)) < 35 THEN '26-35'
-        WHEN EXTRACT(YEAR FROM AGE(date_of_birth)) < 50 THEN '36-50'
-        ELSE '50+' END as age_group,
-        r.right_type, COUNT(*) as count
-      FROM parties p JOIN rights r ON r.holder_party_id = p.id
-      JOIN parcels parcel ON parcel.id=r.parcel_id
+        WHEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, p.date_of_birth)) < 18 THEN '<18'
+        WHEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, p.date_of_birth)) <= 35 THEN '18-35'
+        WHEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, p.date_of_birth)) <= 55 THEN '36-55'
+        ELSE '>55' END as age_group,
+        r.right_type, COUNT(DISTINCT p.id)::int as count
+      FROM parties p
+      LEFT JOIN rights r ON r.holder_party_id = p.id OR r.parcel_id = p.parcel_id
+      JOIN parcels parcel ON parcel.id = COALESCE(p.parcel_id, r.parcel_id)
       WHERE parcel.city ILIKE '%Kombolcha%' AND p.party_type='NATURAL' AND p.date_of_birth IS NOT NULL
       GROUP BY age_group, r.right_type ORDER BY age_group`);
     
     const byGender = await db.query(`
-      SELECT p.sex, r.right_type, COUNT(*) as count
-      FROM parties p JOIN rights r ON r.holder_party_id = p.id
-      JOIN parcels parcel ON parcel.id=r.parcel_id
+      SELECT p.sex, r.right_type, COUNT(DISTINCT p.id)::int as count
+      FROM parties p
+      LEFT JOIN rights r ON r.holder_party_id = p.id OR r.parcel_id = p.parcel_id
+      JOIN parcels parcel ON parcel.id = COALESCE(p.parcel_id, r.parcel_id)
       WHERE parcel.city ILIKE '%Kombolcha%' AND p.party_type='NATURAL'
       GROUP BY p.sex, r.right_type ORDER BY p.sex`);
+
+    const byAgeGenderRows = await db.query(`
+      SELECT CASE
+        WHEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, p.date_of_birth)) < 18 THEN '<18'
+        WHEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, p.date_of_birth)) <= 35 THEN '18-35'
+        WHEN EXTRACT(YEAR FROM AGE(CURRENT_DATE, p.date_of_birth)) <= 55 THEN '36-55'
+        ELSE '>55' END as age_group,
+        p.sex,
+        COUNT(DISTINCT p.id)::int as count
+      FROM parties p
+      LEFT JOIN rights r ON r.holder_party_id = p.id
+      JOIN parcels parcel ON parcel.id = COALESCE(p.parcel_id, r.parcel_id)
+      WHERE parcel.city ILIKE '%Kombolcha%'
+        AND p.party_type='NATURAL'
+        AND p.date_of_birth IS NOT NULL
+        AND p.sex IN ('M', 'F')
+      GROUP BY age_group, p.sex`);
+
+    const ageBuckets = ['18-35', '36-55', '>55'];
+    if (byAgeGenderRows.rows.some(r => r.age_group === '<18')) {
+      ageBuckets.unshift('<18');
+    }
+
+    const byAgeGender = ageBuckets.map(ageGroup => {
+      const maleRow = byAgeGenderRows.rows.find(r => r.age_group === ageGroup && r.sex === 'M');
+      const femaleRow = byAgeGenderRows.rows.find(r => r.age_group === ageGroup && r.sex === 'F');
+      return {
+        ageGroup,
+        Male: maleRow ? Number(maleRow.count) : 0,
+        Female: femaleRow ? Number(femaleRow.count) : 0
+      };
+    });
     
-    res.json({ byAge: byAge.rows, byGender: byGender.rows });
+    res.json({ byAge: byAge.rows, byGender: byGender.rows, byAgeGender });
   } catch (err) { next(err); }
 };

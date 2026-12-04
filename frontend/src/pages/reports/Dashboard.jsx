@@ -9,27 +9,40 @@ import toast from 'react-hot-toast';
 
 const COLORS = ['#1e3a8a', '#0f766e', '#d97706', '#dc2626', '#0284c7', '#7c3aed', '#16a34a'];
 
+const MONTHS = [
+  { value: '1', label: 'January' },
+  { value: '2', label: 'February' },
+  { value: '3', label: 'March' },
+  { value: '4', label: 'April' },
+  { value: '5', label: 'May' },
+  { value: '6', label: 'June' },
+  { value: '7', label: 'July' },
+  { value: '8', label: 'August' },
+  { value: '9', label: 'September' },
+  { value: '10', label: 'October' },
+  { value: '11', label: 'November' },
+  { value: '12', label: 'December' }
+];
+
+const formatRightType = (rightType) => {
+  if (!rightType) return 'Unknown';
+  const normalized = String(rightType).toUpperCase();
+  if (normalized === 'SUBLEASE' || normalized === 'SUB_LEASE') return 'Sub Lease';
+  return normalized
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+};
+
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
   const [leadTime, setLeadTime] = useState([]);
   const [empPerf, setEmpPerf] = useState([]);
+  const [propertyRightsData, setPropertyRightsData] = useState([]);
+  const [demographicsData, setDemographicsData] = useState([]);
   const [loadError, setLoadError] = useState('');
   const [selectedYear, setSelectedYear] = useState('2026');
   const [selectedMonth, setSelectedMonth] = useState('All');
-
-  // Additional mock reporting data matching section 6.3.4 & 6.3.5 of user manual
-  const propertyRightsData = [
-    { name: 'Leasehold', value: 683 },
-    { name: 'Old Possession', value: 85 },
-    { name: 'Urban Farmland', value: 4 },
-    { name: 'Unregistered', value: 2 }
-  ];
-
-  const demographicsData = [
-    { ageGroup: '18-35', Male: 240, Female: 180 },
-    { ageGroup: '36-55', Male: 320, Female: 290 },
-    { ageGroup: '>55', Male: 110, Female: 95 }
-  ];
 
   useEffect(() => {
     fetchDashboardData();
@@ -38,14 +51,28 @@ export default function Dashboard() {
   const fetchDashboardData = async () => {
     setLoadError('');
     try {
-      const [sRes, lRes, eRes] = await Promise.all([
+      const params = {};
+      if (selectedYear && selectedYear !== 'All') params.year = selectedYear;
+      if (selectedMonth && selectedMonth !== 'All') params.month = selectedMonth;
+
+      const [sRes, lRes, eRes, prRes, poRes] = await Promise.all([
         API.get('/reports/dashboard'),
-        API.get('/reports/lead-time'),
-        API.get('/reports/employee-performance')
+        API.get('/reports/lead-time', { params }),
+        API.get('/reports/employee-performance', { params }),
+        API.get('/reports/property-right'),
+        API.get('/reports/property-owner')
       ]);
+
       setStats(sRes.data);
       setLeadTime(lRes.data || []);
       setEmpPerf(eRes.data || []);
+      setPropertyRightsData(
+        (prRes.data || []).map((item) => ({
+          name: formatRightType(item.right_type),
+          value: parseInt(item.count, 10) || 0
+        }))
+      );
+      setDemographicsData(poRes.data?.byAgeGender || []);
     } catch (err) {
       console.error('Failed to load dashboard analytics:', err);
       setLoadError(err.response?.data?.message || 'Failed to load dashboard analytics.');
@@ -54,9 +81,10 @@ export default function Dashboard() {
 
   const handleExportCSV = () => {
     try {
+      const monthLabel = MONTHS.find((m) => m.value === selectedMonth)?.label || selectedMonth;
       const rows = [
         ['CRPRS Business Intelligence Report', `Generated: ${new Date().toLocaleString()}`],
-        ['Filter Year', selectedYear, 'Filter Month', selectedMonth],
+        ['Filter Year', selectedYear, 'Filter Month', monthLabel],
         [],
         ['Metric', 'Value'],
         ['Total Applications', stats.totalApplications || 0],
@@ -68,9 +96,17 @@ export default function Dashboard() {
         ['Application Type', 'Avg Lead Time (Hours)'],
         ...leadTime.map(lt => [lt.application_type, lt.avg_lead_time_hours || 0]),
         [],
+        ['Property Right Distribution'],
+        ['Right Type', 'Count'],
+        ...propertyRightsData.map(pr => [pr.name, pr.value || 0]),
+        [],
         ['Employee Performance'],
         ['Officer Name', 'Role', 'Transactions Processed'],
-        ...empPerf.map(ep => [ep.full_name, ep.role || 'Officer', ep.transactions_processed || 0])
+        ...empPerf.map(ep => [ep.full_name, ep.role || 'Officer', ep.transactions_processed || 0]),
+        [],
+        ['Property Owner Demographics by Age & Gender'],
+        ['Age Group', 'Male', 'Female'],
+        ...demographicsData.map(dg => [dg.ageGroup, dg.Male || 0, dg.Female || 0])
       ];
 
       const csvContent = 'data:text/csv;charset=utf-8,' + rows.map(e => e.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -119,13 +155,15 @@ export default function Dashboard() {
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="flex items-center gap-1 text-slate-500 font-semibold"><Filter className="w-3.5 h-3.5"/> Filters:</span>
           <select value={selectedYear} onChange={e => setSelectedYear(e.target.value)} className="p-1.5 border border-slate-300 rounded bg-slate-50">
+            <option value="All">All Years</option>
             <option value="2026">2026</option>
             <option value="2025">2025</option>
           </select>
           <select value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} className="p-1.5 border border-slate-300 rounded bg-slate-50">
             <option value="All">All Months</option>
-            <option value="August">August</option>
-            <option value="September">September</option>
+            {MONTHS.map(m => (
+              <option key={m.value} value={m.value}>{m.label}</option>
+            ))}
           </select>
           <button onClick={handleExportCSV} className="px-3 py-1.5 bg-blue-900 hover:bg-blue-800 text-white rounded font-medium flex items-center gap-1">
             <Download className="w-3.5 h-3.5" /> Export Data
@@ -175,15 +213,21 @@ export default function Dashboard() {
           <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-2">
             Average Lead Time by Application Type (Hours)
           </h3>
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={leadTime.map(l => ({ name: (l.application_type || l.name || '').replace(/_/g,' '), hours: parseFloat(l.avg_lead_time_hours || l.hours || 0) }))}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-              <XAxis dataKey="name" stroke="#64748b" fontSize={11} />
-              <YAxis stroke="#64748b" fontSize={11} />
-              <Tooltip />
-              <Bar dataKey="hours" fill="#1e3a8a" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+          {leadTime.length === 0 ? (
+            <div className="h-[260px] flex items-center justify-center text-xs text-slate-400">
+              No completed application data for selected filter.
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={leadTime.map(l => ({ name: (l.application_type || l.name || '').replace(/_/g,' '), hours: parseFloat(l.avg_lead_time_hours || l.hours || 0) }))}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <XAxis dataKey="name" stroke="#64748b" fontSize={11} />
+                <YAxis stroke="#64748b" fontSize={11} />
+                <Tooltip />
+                <Bar dataKey="hours" fill="#1e3a8a" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </div>
 
         {/* Chart 2: Property Right Report */}
@@ -191,15 +235,21 @@ export default function Dashboard() {
           <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-2">
             Property Right Distribution
           </h3>
-          <ResponsiveContainer width="100%" height={260}>
-            <PieChart>
-              <Pie data={propertyRightsData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label>
-                {propertyRightsData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-              </Pie>
-              <Tooltip />
-              <Legend />
-            </PieChart>
-          </ResponsiveContainer>
+          {propertyRightsData.length === 0 ? (
+            <div className="h-[260px] flex items-center justify-center text-xs text-slate-400">
+              No active property rights recorded.
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={260}>
+              <PieChart>
+                <Pie data={propertyRightsData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label>
+                  {propertyRightsData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+                </Pie>
+                <Tooltip />
+                <Legend />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
         </div>
 
         {/* Chart 3: Employee Performance */}
@@ -207,15 +257,21 @@ export default function Dashboard() {
           <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-2">
             Employee Performance (Transactions Processed)
           </h3>
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={empPerf.map(e => ({ name: e.full_name, transactions: parseInt(e.transactions_processed) }))} layout="vertical">
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-              <XAxis type="number" stroke="#64748b" fontSize={11} />
-              <YAxis type="category" dataKey="name" width={110} stroke="#64748b" fontSize={11} />
-              <Tooltip />
-              <Bar dataKey="transactions" fill="#0f766e" radius={[0, 4, 4, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+          {empPerf.length === 0 ? (
+            <div className="h-[260px] flex items-center justify-center text-xs text-slate-400">
+              No processed transactions for selected filter.
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={empPerf.map(e => ({ name: e.full_name, transactions: parseInt(e.transactions_processed, 10) || 0 }))} layout="vertical">
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <XAxis type="number" allowDecimals={false} stroke="#64748b" fontSize={11} />
+                <YAxis type="category" dataKey="name" width={160} stroke="#64748b" fontSize={11} />
+                <Tooltip />
+                <Bar dataKey="transactions" fill="#0f766e" radius={[0, 4, 4, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </div>
 
         {/* Chart 4: Property Owner Demographics */}
@@ -223,17 +279,23 @@ export default function Dashboard() {
           <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-2">
             Property Owner Demographics by Age & Gender
           </h3>
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={demographicsData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-              <XAxis dataKey="ageGroup" stroke="#64748b" fontSize={11} />
-              <YAxis stroke="#64748b" fontSize={11} />
-              <Tooltip />
-              <Legend />
-              <Bar dataKey="Male" fill="#0284c7" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="Female" fill="#db2777" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+          {demographicsData.length === 0 || demographicsData.every(d => d.Male === 0 && d.Female === 0) ? (
+            <div className="h-[260px] flex items-center justify-center text-xs text-slate-400">
+              No property owner demographic data recorded.
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={demographicsData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <XAxis dataKey="ageGroup" stroke="#64748b" fontSize={11} />
+                <YAxis allowDecimals={false} stroke="#64748b" fontSize={11} />
+                <Tooltip />
+                <Legend />
+                <Bar dataKey="Male" fill="#0284c7" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Female" fill="#db2777" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </div>
     </div>
