@@ -13,6 +13,57 @@ const getRequiredDocumentTypes = (application) => {
   return Array.isArray(types) ? types.filter(type => typeof type === 'string' && type.trim()) : [];
 };
 
+const normalizeDoc = (doc) => {
+  if (!doc) return doc;
+  const app = doc.application || {};
+  const parcel = app.parcel || {};
+  const checkedOutUser = doc.checkedOutUser || doc.checked_out_user || null;
+  const checkoutMeta = doc.checkoutMeta || doc.checkout_meta || null;
+  return {
+    ...doc,
+    referenceNumber: doc.referenceNumber || doc.reference_number || '',
+    documentType: doc.documentType || doc.document_type || doc.docType || '',
+    fileName: doc.fileName || doc.file_name || '',
+    physicalStorageLocation: doc.physicalStorageLocation ?? doc.physical_storage_location ?? null,
+    archived: Boolean(doc.archived),
+    archivedAt: doc.archivedAt || doc.archived_at || null,
+    checkedOutBy: doc.checkedOutBy || doc.checked_out_by || null,
+    checkedOutAt: doc.checkedOutAt || doc.checked_out_at || null,
+    checkedOutUser: checkedOutUser
+      ? {
+          id: checkedOutUser.id,
+          fullName: checkedOutUser.fullName || checkedOutUser.full_name || '',
+          username: checkedOutUser.username || '',
+          role: checkedOutUser.role || '',
+        }
+      : null,
+    checkoutMeta: checkoutMeta
+      ? {
+          borrowerName: checkoutMeta.borrowerName || checkoutMeta.borrower_name || '',
+          purpose: checkoutMeta.purpose || '',
+          expectedReturnDate: checkoutMeta.expectedReturnDate || checkoutMeta.expected_return_date || '',
+          checkedOutByName: checkoutMeta.checkedOutByName || checkoutMeta.checked_out_by_name || '',
+        }
+      : null,
+    applicationNumber: app.applicationNumber || app.application_number || '',
+    applicantName: app.applicantName || app.applicant_name || '',
+    parcelCode: parcel.parcelCode || parcel.parcel_code || '',
+    createdAt: doc.createdAt || doc.created_at || null,
+  };
+};
+
+const formatArchiveLocationPreview = (loc) => {
+  const parts = [];
+  if (loc.region?.trim()) parts.push(`REG-${loc.region.trim()}`);
+  if (loc.city?.trim()) parts.push(`CITY-${loc.city.trim()}`);
+  if (loc.wereda?.trim()) parts.push(`WER-${loc.wereda.trim()}`);
+  if (loc.block?.trim()) parts.push(`BLK-${loc.block.trim()}`);
+  if (loc.section?.trim()) parts.push(`SEC-${loc.section.trim()}`);
+  if (loc.shelfNumber?.trim()) parts.push(`SH-${loc.shelfNumber.trim()}`);
+  if (loc.cellNumber?.trim()) parts.push(`CELL-${loc.cellNumber.trim()}`);
+  return parts.join('/') || 'ARCHIVE';
+};
+
 export default function DOPanel() {
   const [activeTab, setActiveTab] = useState('queue'); // queue, scanner, archive, checkouts
   const [applications, setApplications] = useState([]);
@@ -56,7 +107,10 @@ export default function DOPanel() {
 
   // Archive physical location state
   const [archiveSearch, setArchiveSearch] = useState('');
+  const [archiveFilter, setArchiveFilter] = useState('ALL'); // ALL, UNARCHIVED, ARCHIVED
   const [archiveDocs, setArchiveDocs] = useState([]);
+  const [archiveLoading, setArchiveLoading] = useState(false);
+  const [selectedArchiveIds, setSelectedArchiveIds] = useState([]);
   const [archiveLocation, setArchiveLocation] = useState({
     region: 'Amhara',
     city: 'Kombolcha',
@@ -70,7 +124,17 @@ export default function DOPanel() {
   // Check-out / Check-in Tracking List (Physical Folder Management)
   const [checkouts, setCheckouts] = useState([]);
   const [searchDocQuery, setSearchDocQuery] = useState('');
+  const [checkoutFilter, setCheckoutFilter] = useState('ALL'); // ALL, AVAILABLE, CHECKED_OUT
   const [searchResults, setSearchResults] = useState([]);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [officers, setOfficers] = useState([]);
+  const [checkoutHistory, setCheckoutHistory] = useState([]);
+  const [checkoutForm, setCheckoutForm] = useState({
+    borrower_user_id: '',
+    borrower_name: '',
+    purpose: '',
+    expected_return_date: '',
+  });
 
   const fileInputRef = useRef(null);
   const navigate = useNavigate();
@@ -79,6 +143,17 @@ export default function DOPanel() {
     loadApplications();
     loadCheckouts();
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 'archive') {
+      searchDocumentsForArchive(null, archiveFilter);
+    } else if (activeTab === 'checkouts') {
+      loadCheckouts();
+      searchDocumentsForCheckout(null, checkoutFilter);
+      loadOfficers();
+      loadCheckoutHistory();
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     if (selectedApp) {
@@ -119,31 +194,69 @@ export default function DOPanel() {
   const loadCheckouts = async () => {
     try {
       const { data } = await API.get('/documents/search?checked_out=true');
-      setCheckouts(Array.isArray(data) ? data : []);
+      setCheckouts(Array.isArray(data) ? data.map(normalizeDoc) : []);
     } catch (err) {
       console.error('Error loading checked-out documents:', err);
     }
   };
 
-  const searchDocumentsForArchive = async (e) => {
-    if (e) e.preventDefault();
+  const loadOfficers = async () => {
     try {
-      const { data } = await API.get(`/documents/search?q=${encodeURIComponent(archiveSearch)}`);
-      setArchiveDocs(Array.isArray(data) ? data : []);
+      const { data } = await API.get('/documents/officers');
+      setOfficers(Array.isArray(data) ? data : []);
     } catch (err) {
-      console.error('Error searching documents for archive:', err);
-      toast.error('Failed to search documents');
+      console.error('Error loading officers:', err);
     }
   };
 
-  const searchDocumentsForCheckout = async (e) => {
-    if (e) e.preventDefault();
+  const loadCheckoutHistory = async () => {
     try {
-      const { data } = await API.get(`/documents/search?q=${encodeURIComponent(searchDocQuery)}`);
-      setSearchResults(Array.isArray(data) ? data : []);
+      const { data } = await API.get('/documents/checkout-history');
+      setCheckoutHistory(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('Error loading checkout history:', err);
+    }
+  };
+
+  const searchDocumentsForArchive = async (e, filterOverride) => {
+    if (e) e.preventDefault();
+    const activeFilter = filterOverride ?? archiveFilter;
+    try {
+      setArchiveLoading(true);
+      const params = new URLSearchParams();
+      if (archiveSearch.trim()) params.set('q', archiveSearch.trim());
+      if (activeFilter === 'ARCHIVED') params.set('archived', 'true');
+      if (activeFilter === 'UNARCHIVED') params.set('archived', 'false');
+      const queryStr = params.toString();
+      const { data } = await API.get(`/documents/search${queryStr ? `?${queryStr}` : ''}`);
+      const list = Array.isArray(data) ? data.map(normalizeDoc) : [];
+      setArchiveDocs(list);
+      setSelectedArchiveIds(prev => prev.filter(id => list.some(d => d.id === id)));
+    } catch (err) {
+      console.error('Error searching documents for archive:', err);
+      toast.error('Failed to load archive documents');
+    } finally {
+      setArchiveLoading(false);
+    }
+  };
+
+  const searchDocumentsForCheckout = async (e, filterOverride) => {
+    if (e) e.preventDefault();
+    const activeFilter = filterOverride ?? checkoutFilter;
+    try {
+      setCheckoutLoading(true);
+      const params = new URLSearchParams();
+      if (searchDocQuery.trim()) params.set('q', searchDocQuery.trim());
+      if (activeFilter === 'AVAILABLE') params.set('checked_out', 'false');
+      if (activeFilter === 'CHECKED_OUT') params.set('checked_out', 'true');
+      const queryStr = params.toString();
+      const { data } = await API.get(`/documents/search${queryStr ? `?${queryStr}` : ''}`);
+      setSearchResults(Array.isArray(data) ? data.map(normalizeDoc) : []);
     } catch (err) {
       console.error('Error searching documents for checkout:', err);
       toast.error('Failed to search documents');
+    } finally {
+      setCheckoutLoading(false);
     }
   };
 
@@ -251,44 +364,104 @@ export default function DOPanel() {
     }
   };
 
+  const buildArchivePayload = () => ({
+    region: archiveLocation.region,
+    city: archiveLocation.city,
+    wereda: archiveLocation.wereda,
+    block: archiveLocation.block,
+    section: archiveLocation.section,
+    shelf: archiveLocation.shelfNumber,
+    cell: archiveLocation.cellNumber
+  });
+
   const handleArchiveDocument = async (docId) => {
     try {
-      const payload = {
-        region: archiveLocation.region,
-        city: archiveLocation.city,
-        wereda: archiveLocation.wereda,
-        block: archiveLocation.block,
-        shelf: archiveLocation.shelfNumber,
-        cell: archiveLocation.cellNumber
-      };
-      await API.post(`/documents/${docId}/archive`, payload);
-      toast.success(`Physical storage location updated for document`);
+      await API.post(`/documents/${docId}/archive`, buildArchivePayload());
+      toast.success('Physical storage location updated for document');
       if (selectedApp) loadDocumentsForApp(selectedApp.id);
-      if (archiveSearch) searchDocumentsForArchive();
+      if (activeTab === 'archive') searchDocumentsForArchive();
+      loadCheckouts();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to archive document');
     }
   };
 
+  const handleBatchArchive = async () => {
+    if (selectedArchiveIds.length === 0) return;
+    try {
+      const payload = buildArchivePayload();
+      await Promise.all(selectedArchiveIds.map(id => API.post(`/documents/${id}/archive`, payload)));
+      toast.success(`Updated archive location for ${selectedArchiveIds.length} document(s)`);
+      setSelectedArchiveIds([]);
+      if (selectedApp) loadDocumentsForApp(selectedApp.id);
+      searchDocumentsForArchive();
+      loadCheckouts();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to archive selected documents');
+    }
+  };
+
+  const handleUnarchiveDocument = async (docId) => {
+    if (!window.confirm('Clear physical archive location for this document?')) return;
+    try {
+      await API.post(`/documents/${docId}/unarchive`);
+      toast.success('Physical archive assignment cleared');
+      if (selectedApp) loadDocumentsForApp(selectedApp.id);
+      searchDocumentsForArchive();
+      loadCheckouts();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to clear archive location');
+    }
+  };
+
+  const toggleArchiveSelect = (docId) => {
+    setSelectedArchiveIds(prev =>
+      prev.includes(docId) ? prev.filter(id => id !== docId) : [...prev, docId]
+    );
+  };
+
+  const toggleSelectAllArchive = () => {
+    if (selectedArchiveIds.length === archiveDocs.length && archiveDocs.length > 0) {
+      setSelectedArchiveIds([]);
+    } else {
+      setSelectedArchiveIds(archiveDocs.map(d => d.id));
+    }
+  };
+
   const handleCheckoutDoc = async (docId) => {
     try {
-      await API.post(`/documents/${docId}/checkout`);
-      toast.success('Document checked out successfully');
-      loadCheckouts();
-      if (selectedApp) loadDocumentsForApp(selectedApp.id);
-      if (searchDocQuery) searchDocumentsForCheckout();
+      const payload = {
+        ...(checkoutForm.borrower_user_id && { borrower_user_id: checkoutForm.borrower_user_id }),
+        ...(checkoutForm.borrower_name.trim() && { borrower_name: checkoutForm.borrower_name.trim() }),
+        ...(checkoutForm.purpose.trim() && { purpose: checkoutForm.purpose.trim() }),
+        ...(checkoutForm.expected_return_date && { expected_return_date: checkoutForm.expected_return_date }),
+      };
+      await API.post(`/documents/${docId}/checkout`, payload);
+      toast.success('Document folder checked out successfully');
+      setCheckoutForm(prev => ({ ...prev, borrower_name: '', purpose: '', expected_return_date: '' }));
+      await Promise.all([
+        loadCheckouts(),
+        searchDocumentsForCheckout(),
+        loadCheckoutHistory(),
+        selectedApp ? loadDocumentsForApp(selectedApp.id) : Promise.resolve(),
+      ]);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to check out document');
     }
   };
 
   const handleReturnFolder = async (docId) => {
+    const notes = window.prompt('Optional return condition / remarks (leave blank if none):');
+    if (notes === null) return;
     try {
-      await API.post(`/documents/${docId}/checkin`);
+      await API.post(`/documents/${docId}/checkin`, { notes: notes.trim() || undefined });
       toast.success('Folder returned and checked in successfully');
-      loadCheckouts();
-      if (selectedApp) loadDocumentsForApp(selectedApp.id);
-      if (searchDocQuery) searchDocumentsForCheckout();
+      await Promise.all([
+        loadCheckouts(),
+        searchDocumentsForCheckout(),
+        loadCheckoutHistory(),
+        selectedApp ? loadDocumentsForApp(selectedApp.id) : Promise.resolve(),
+      ]);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to return folder');
     }
@@ -607,80 +780,231 @@ export default function DOPanel() {
       {/* TAB 3: Archive Management */}
       {activeTab === 'archive' && (
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-6">
-          <div className="border-b border-slate-200 pb-4">
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <Archive className="w-5 h-5 text-indigo-600" /> Physical Archive Storage Location Manager
-            </h3>
-            <p className="text-xs text-slate-500">Configure physical folder locations in Kombolcha City (Wereda, Block, Shelf Number, Cell Number)</p>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 pb-4">
             <div>
-              <label className="block text-slate-600 font-semibold mb-1">Wereda Code:</label>
-              <input type="text" value={archiveLocation.wereda} onChange={e => setArchiveLocation({...archiveLocation, wereda: e.target.value})} className="w-full p-2 border border-slate-300 rounded" />
+              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                <Archive className="w-5 h-5 text-indigo-600" /> Physical Archive Storage Location Manager
+              </h3>
+              <p className="text-xs text-slate-500">
+                Configure physical folder locations in Kombolcha City (Region, City, Wereda, Block, Section, Shelf, Cell) and assign them to documents.
+              </p>
             </div>
-            <div>
-              <label className="block text-slate-600 font-semibold mb-1">Neighborhood / Block:</label>
-              <input type="text" value={archiveLocation.block} onChange={e => setArchiveLocation({...archiveLocation, block: e.target.value})} className="w-full p-2 border border-slate-300 rounded" />
-            </div>
-            <div>
-              <label className="block text-slate-600 font-semibold mb-1">Shelf Number:</label>
-              <input type="text" value={archiveLocation.shelfNumber} onChange={e => setArchiveLocation({...archiveLocation, shelfNumber: e.target.value})} className="w-full p-2 border border-slate-300 rounded font-mono" />
-            </div>
-            <div>
-              <label className="block text-slate-600 font-semibold mb-1">Cell / Box Number:</label>
-              <input type="text" value={archiveLocation.cellNumber} onChange={e => setArchiveLocation({...archiveLocation, cellNumber: e.target.value})} className="w-full p-2 border border-slate-300 rounded font-mono" />
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded font-semibold">
+                Shown: {archiveDocs.length}
+              </span>
+              <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded font-semibold">
+                Archived: {archiveDocs.filter(d => d.archived).length}
+              </span>
+              <span className="px-2.5 py-1 bg-amber-100 text-amber-800 rounded font-semibold">
+                Not Indexed: {archiveDocs.filter(d => !d.archived).length}
+              </span>
             </div>
           </div>
 
-          {/* Search documents to apply archive location */}
-          <div className="pt-4 border-t border-slate-100 space-y-3">
-            <h4 className="font-bold text-slate-800 text-xs">Search Document or Parcel to Index</h4>
-            <form onSubmit={searchDocumentsForArchive} className="flex gap-2">
-              <input 
-                type="text" 
-                value={archiveSearch} 
-                onChange={e => setArchiveSearch(e.target.value)} 
-                placeholder="Search by reference number, filename, or location..." 
-                className="flex-1 p-2 border border-slate-300 rounded text-xs" 
+          <div className="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-3 text-xs">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
+              <span className="font-bold text-slate-800">Target Physical Storage Location</span>
+              <span className="font-mono text-[11px] px-2.5 py-1 bg-indigo-50 text-indigo-800 border border-indigo-200 rounded">
+                Preview: {formatArchiveLocationPreview(archiveLocation)}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">Region:</label>
+                <input type="text" value={archiveLocation.region} onChange={e => setArchiveLocation({ ...archiveLocation, region: e.target.value })} className="w-full p-2 border border-slate-300 rounded bg-white" />
+              </div>
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">City:</label>
+                <input type="text" value={archiveLocation.city} onChange={e => setArchiveLocation({ ...archiveLocation, city: e.target.value })} className="w-full p-2 border border-slate-300 rounded bg-white" />
+              </div>
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">Wereda Code:</label>
+                <input type="text" value={archiveLocation.wereda} onChange={e => setArchiveLocation({ ...archiveLocation, wereda: e.target.value })} className="w-full p-2 border border-slate-300 rounded bg-white" />
+              </div>
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">Block:</label>
+                <input type="text" value={archiveLocation.block} onChange={e => setArchiveLocation({ ...archiveLocation, block: e.target.value })} className="w-full p-2 border border-slate-300 rounded bg-white" />
+              </div>
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">Section:</label>
+                <input type="text" value={archiveLocation.section} onChange={e => setArchiveLocation({ ...archiveLocation, section: e.target.value })} className="w-full p-2 border border-slate-300 rounded bg-white font-mono" />
+              </div>
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">Shelf Number:</label>
+                <input type="text" value={archiveLocation.shelfNumber} onChange={e => setArchiveLocation({ ...archiveLocation, shelfNumber: e.target.value })} className="w-full p-2 border border-slate-300 rounded bg-white font-mono" />
+              </div>
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">Cell / Box #:</label>
+                <input type="text" value={archiveLocation.cellNumber} onChange={e => setArchiveLocation({ ...archiveLocation, cellNumber: e.target.value })} className="w-full p-2 border border-slate-300 rounded bg-white font-mono" />
+              </div>
+            </div>
+          </div>
+
+          {/* Search & filter documents to apply archive location */}
+          <div className="pt-2 space-y-3 text-xs">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { key: 'ALL', label: 'All Documents' },
+                  { key: 'UNARCHIVED', label: 'Not Indexed' },
+                  { key: 'ARCHIVED', label: 'Archived' },
+                ].map(f => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => {
+                      setArchiveFilter(f.key);
+                      searchDocumentsForArchive(null, f.key);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg font-semibold transition ${
+                      archiveFilter === f.key
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              {selectedArchiveIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleBatchArchive}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg flex items-center gap-1.5 shadow-sm"
+                >
+                  <Archive className="w-3.5 h-3.5" /> Apply Location to Selected ({selectedArchiveIds.length})
+                </button>
+              )}
+            </div>
+
+            <form onSubmit={(e) => searchDocumentsForArchive(e)} className="flex gap-2">
+              <input
+                type="text"
+                value={archiveSearch}
+                onChange={e => setArchiveSearch(e.target.value)}
+                placeholder="Search by reference #, document type, application #, parcel UPI, filename, or location..."
+                className="flex-1 p-2 border border-slate-300 rounded text-xs"
               />
-              <button type="submit" className="px-4 py-2 bg-slate-900 text-white font-bold rounded text-xs flex items-center gap-1">
+              <button type="submit" className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded text-xs flex items-center gap-1">
                 <Search className="w-3.5 h-3.5" /> Search
+              </button>
+              <button
+                type="button"
+                onClick={() => searchDocumentsForArchive()}
+                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded text-xs flex items-center gap-1"
+                title="Refresh list"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Refresh
               </button>
             </form>
 
-            {archiveDocs.length > 0 && (
-              <div className="overflow-x-auto border border-slate-200 rounded">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold">
-                      <th className="p-2.5">Reference #</th>
-                      <th className="p-2.5">Document Type</th>
-                      <th className="p-2.5">Application</th>
-                      <th className="p-2.5">Parcel UPI</th>
-                      <th className="p-2.5">Current Location</th>
-                      <th className="p-2.5 text-right">Action</th>
+            <div className="overflow-x-auto border border-slate-200 rounded">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold">
+                    <th className="p-2.5 w-8">
+                      <input
+                        type="checkbox"
+                        checked={archiveDocs.length > 0 && selectedArchiveIds.length === archiveDocs.length}
+                        onChange={toggleSelectAllArchive}
+                        aria-label="Select all documents"
+                      />
+                    </th>
+                    <th className="p-2.5">Reference #</th>
+                    <th className="p-2.5">Document Type</th>
+                    <th className="p-2.5">Application</th>
+                    <th className="p-2.5">Parcel UPI</th>
+                    <th className="p-2.5">Status</th>
+                    <th className="p-2.5">Current Location</th>
+                    <th className="p-2.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {archiveLoading ? (
+                    <tr>
+                      <td colSpan="8" className="p-6 text-center text-slate-400">Loading archive documents...</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {archiveDocs.map(doc => (
+                  ) : archiveDocs.length === 0 ? (
+                    <tr>
+                      <td colSpan="8" className="p-6 text-center text-slate-400">No matching documents found.</td>
+                    </tr>
+                  ) : (
+                    archiveDocs.map(doc => (
                       <tr key={doc.id} className="border-b border-slate-100 hover:bg-slate-50">
-                        <td className="p-2.5 font-mono font-bold text-blue-900">{doc.referenceNumber}</td>
-                        <td className="p-2.5">{doc.documentType}</td>
-                        <td className="p-2.5">{doc.application?.applicationNumber || 'N/A'}</td>
-                        <td className="p-2.5 font-mono text-xs">{doc.application?.parcel?.parcelCode || 'N/A'}</td>
-                        <td className="p-2.5 font-mono text-xs text-slate-600">{doc.physicalStorageLocation || 'NOT INDEXED'}</td>
-                        <td className="p-2.5 text-right">
-                          <button onClick={() => handleArchiveDocument(doc.id)} className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded text-xs">
-                            Apply Location
-                          </button>
+                        <td className="p-2.5">
+                          <input
+                            type="checkbox"
+                            checked={selectedArchiveIds.includes(doc.id)}
+                            onChange={() => toggleArchiveSelect(doc.id)}
+                            aria-label={`Select ${doc.referenceNumber}`}
+                          />
+                        </td>
+                        <td className="p-2.5 font-mono font-bold text-blue-900">{doc.referenceNumber || 'N/A'}</td>
+                        <td className="p-2.5">
+                          <div className="font-medium text-slate-800">{doc.documentType}</div>
+                          {doc.fileName && <div className="text-[11px] text-slate-400">{doc.fileName}</div>}
+                        </td>
+                        <td className="p-2.5">{doc.applicationNumber || 'N/A'}</td>
+                        <td className="p-2.5 font-mono text-xs">{doc.parcelCode || 'N/A'}</td>
+                        <td className="p-2.5">
+                          {doc.archived ? (
+                            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold rounded">ARCHIVED</span>
+                          ) : (
+                            <span className="px-2 py-0.5 bg-amber-100 text-amber-800 font-bold rounded">DIGITAL ONLY</span>
+                          )}
+                        </td>
+                        <td className="p-2.5 font-mono text-xs text-slate-600">
+                          <div>{doc.physicalStorageLocation || 'NOT INDEXED'}</div>
+                          {doc.archivedAt && (
+                            <div className="text-[10px] text-slate-400 font-sans">
+                              Indexed {new Date(doc.archivedAt).toLocaleDateString()}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-2.5">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openDocumentView(doc.id)}
+                              title="View Document"
+                              className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => downloadDocument(doc.id)}
+                              title="Download Document"
+                              className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleArchiveDocument(doc.id)}
+                              className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded text-xs"
+                            >
+                              {doc.archived ? 'Update Location' : 'Apply Location'}
+                            </button>
+                            {doc.archived && (
+                              <button
+                                type="button"
+                                onClick={() => handleUnarchiveDocument(doc.id)}
+                                title="Clear archive location"
+                                className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded border border-rose-200"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -688,78 +1012,191 @@ export default function DOPanel() {
       {/* TAB 4: Physical Folder Check-out Tracker */}
       {activeTab === 'checkouts' && (
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-6 text-xs">
-          <div className="border-b border-slate-200 pb-4">
-            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-              <FolderCheck className="w-5 h-5 text-blue-700" /> Physical Folder Check-out & Return Management
-            </h3>
-            <p className="text-xs text-slate-500">Track and register physical archival file folders borrowed by officers or legal investigators</p>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+            <div>
+              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                <FolderCheck className="w-5 h-5 text-blue-700" /> Physical Folder Check-out & Return Management
+              </h3>
+              <p className="text-xs text-slate-500">
+                Track and register physical archival file folders borrowed by officers or legal investigators
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <span className="px-2.5 py-1 bg-amber-100 text-amber-800 rounded font-semibold">
+                Checked Out: {checkouts.length}
+              </span>
+              <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded font-semibold">
+                Available in Catalog: {searchResults.filter(d => !d.checkedOutBy).length}
+              </span>
+            </div>
           </div>
 
-          {/* Form to search document to check out */}
-          <div className="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-3">
-            <h4 className="font-bold text-slate-800">Check-out Document or Parcel Folder</h4>
-            <form onSubmit={searchDocumentsForCheckout} className="flex gap-2">
-              <input 
-                type="text" 
-                value={searchDocQuery} 
-                onChange={e => setSearchDocQuery(e.target.value)} 
-                placeholder="Search document by reference, file name, or location..." 
-                className="flex-1 p-2 border border-slate-300 rounded text-xs bg-white" 
-              />
-              <button type="submit" className="px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white font-bold rounded text-xs flex items-center gap-1.5 shadow">
-                <Search className="w-4 h-4" /> Find Document
-              </button>
-            </form>
+          {/* Borrower details & Document catalog to check out */}
+          <div className="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-4">
+            <div>
+              <h4 className="font-bold text-slate-800 mb-2">Check-out Assignment Details (Applied When Checking Out)</h4>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Borrowing Officer:</label>
+                  <select
+                    value={checkoutForm.borrower_user_id}
+                    onChange={e => setCheckoutForm({ ...checkoutForm, borrower_user_id: e.target.value })}
+                    className="w-full p-2 border border-slate-300 rounded bg-white text-xs"
+                  >
+                    <option value="">Current Logged-in Officer (Self)</option>
+                    {officers.map(o => (
+                      <option key={o.id} value={o.id}>
+                        {(o.full_name || o.fullName || o.username)} ({o.role})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">External / Investigator Name:</label>
+                  <input
+                    type="text"
+                    value={checkoutForm.borrower_name}
+                    onChange={e => setCheckoutForm({ ...checkoutForm, borrower_name: e.target.value })}
+                    placeholder="Optional external recipient"
+                    className="w-full p-2 border border-slate-300 rounded bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Purpose / Case Ref:</label>
+                  <input
+                    type="text"
+                    value={checkoutForm.purpose}
+                    onChange={e => setCheckoutForm({ ...checkoutForm, purpose: e.target.value })}
+                    placeholder="e.g. Court verification / Audit"
+                    className="w-full p-2 border border-slate-300 rounded bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Expected Return Date:</label>
+                  <input
+                    type="date"
+                    value={checkoutForm.expected_return_date}
+                    onChange={e => setCheckoutForm({ ...checkoutForm, expected_return_date: e.target.value })}
+                    className="w-full p-2 border border-slate-300 rounded bg-white text-xs"
+                  />
+                </div>
+              </div>
+            </div>
 
-            {searchResults.length > 0 && (
-              <div className="mt-3 overflow-x-auto border border-slate-200 rounded bg-white">
+            <div className="pt-2 border-t border-slate-200 space-y-3">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
+                <h4 className="font-bold text-slate-800">Check-out Document or Parcel Folder</h4>
+                <div className="flex gap-1.5">
+                  {[
+                    { key: 'ALL', label: 'All Folders' },
+                    { key: 'AVAILABLE', label: 'Available' },
+                    { key: 'CHECKED_OUT', label: 'Checked Out' },
+                  ].map(f => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => {
+                        setCheckoutFilter(f.key);
+                        searchDocumentsForCheckout(null, f.key);
+                      }}
+                      className={`px-3 py-1 rounded font-semibold transition ${
+                        checkoutFilter === f.key
+                          ? 'bg-blue-900 text-white'
+                          : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <form onSubmit={(e) => searchDocumentsForCheckout(e)} className="flex gap-2">
+                <input
+                  type="text"
+                  value={searchDocQuery}
+                  onChange={e => setSearchDocQuery(e.target.value)}
+                  placeholder="Search document by reference #, document type, application #, parcel UPI, filename, or location..."
+                  className="flex-1 p-2 border border-slate-300 rounded text-xs bg-white"
+                />
+                <button type="submit" className="px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white font-bold rounded text-xs flex items-center gap-1.5 shadow">
+                  <Search className="w-4 h-4" /> Find Document
+                </button>
+                <button
+                  type="button"
+                  onClick={() => searchDocumentsForCheckout()}
+                  className="px-3 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold rounded text-xs flex items-center gap-1"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                </button>
+              </form>
+
+              <div className="overflow-x-auto border border-slate-200 rounded bg-white">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold">
                       <th className="p-2.5">Reference #</th>
                       <th className="p-2.5">Document Type</th>
+                      <th className="p-2.5">Application / Parcel</th>
                       <th className="p-2.5">Current Location</th>
                       <th className="p-2.5">Status</th>
                       <th className="p-2.5 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {searchResults.map(doc => (
-                      <tr key={doc.id} className="border-b border-slate-100 hover:bg-slate-50">
-                        <td className="p-2.5 font-mono font-bold text-blue-900">{doc.referenceNumber}</td>
-                        <td className="p-2.5">{doc.documentType}</td>
-                        <td className="p-2.5 font-mono text-xs">{doc.physicalStorageLocation || 'ARCHIVE'}</td>
-                        <td className="p-2.5">
-                          {doc.checkedOutBy ? (
-                            <span className="px-2 py-0.5 bg-amber-100 text-amber-800 font-bold rounded">CHECKED OUT</span>
-                          ) : (
-                            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold rounded">AVAILABLE</span>
-                          )}
-                        </td>
-                        <td className="p-2.5 text-right">
-                          {doc.checkedOutBy ? (
-                            <button onClick={() => handleReturnFolder(doc.id)} className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-xs">
-                              Return
-                            </button>
-                          ) : (
-                            <button onClick={() => handleCheckoutDoc(doc.id)} className="px-3 py-1 bg-blue-900 hover:bg-blue-800 text-white font-bold rounded text-xs">
-                              Check Out
-                            </button>
-                          )}
-                        </td>
+                    {checkoutLoading ? (
+                      <tr>
+                        <td colSpan="6" className="p-5 text-center text-slate-400">Loading documents...</td>
                       </tr>
-                    ))}
+                    ) : searchResults.length === 0 ? (
+                      <tr>
+                        <td colSpan="6" className="p-5 text-center text-slate-400">No matching documents found.</td>
+                      </tr>
+                    ) : (
+                      searchResults.map(doc => (
+                        <tr key={doc.id} className="border-b border-slate-100 hover:bg-slate-50">
+                          <td className="p-2.5 font-mono font-bold text-blue-900">{doc.referenceNumber || 'N/A'}</td>
+                          <td className="p-2.5">
+                            <div className="font-medium">{doc.documentType}</div>
+                            {doc.fileName && <div className="text-[11px] text-slate-400">{doc.fileName}</div>}
+                          </td>
+                          <td className="p-2.5">
+                            <div>{doc.applicationNumber || 'N/A'}</div>
+                            {doc.parcelCode && <div className="font-mono text-[11px] text-slate-500">{doc.parcelCode}</div>}
+                          </td>
+                          <td className="p-2.5 font-mono text-xs">{doc.physicalStorageLocation || 'NOT INDEXED'}</td>
+                          <td className="p-2.5">
+                            {doc.checkedOutBy ? (
+                              <span className="px-2 py-0.5 bg-amber-100 text-amber-800 font-bold rounded">CHECKED OUT</span>
+                            ) : (
+                              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold rounded">AVAILABLE</span>
+                            )}
+                          </td>
+                          <td className="p-2.5 text-right">
+                            {doc.checkedOutBy ? (
+                              <button type="button" onClick={() => handleReturnFolder(doc.id)} className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-xs">
+                                Return
+                              </button>
+                            ) : (
+                              <button type="button" onClick={() => handleCheckoutDoc(doc.id)} className="px-3 py-1 bg-blue-900 hover:bg-blue-800 text-white font-bold rounded text-xs">
+                                Check Out
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
-            )}
+            </div>
           </div>
 
-          {/* Check-out records table */}
+          {/* Currently Checked-out records table */}
           <div>
             <div className="flex justify-between items-center mb-2">
-              <h4 className="font-bold text-slate-800">Currently Checked-Out Folders & Documents</h4>
-              <button onClick={loadCheckouts} className="text-slate-500 hover:text-slate-800 flex items-center gap-1 text-xs">
+              <h4 className="font-bold text-slate-800">Currently Checked-Out Folders & Documents ({checkouts.length})</h4>
+              <button type="button" onClick={loadCheckouts} className="text-slate-500 hover:text-slate-800 flex items-center gap-1 text-xs">
                 <RefreshCw className="w-3.5 h-3.5" /> Refresh List
               </button>
             </div>
@@ -769,9 +1206,9 @@ export default function DOPanel() {
                   <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold">
                     <th className="p-3">Reference #</th>
                     <th className="p-3">Document Type</th>
-                    <th className="p-3">Application</th>
-                    <th className="p-3">Checked Out By</th>
-                    <th className="p-3">Checked Out Date</th>
+                    <th className="p-3">Application / Parcel</th>
+                    <th className="p-3">Checked Out To</th>
+                    <th className="p-3">Checked Out / Due</th>
                     <th className="p-3">Location</th>
                     <th className="p-3 text-right">Action</th>
                   </tr>
@@ -780,21 +1217,93 @@ export default function DOPanel() {
                   {checkouts.length === 0 ? (
                     <tr><td colSpan="7" className="p-6 text-center text-slate-400">No documents or folders currently checked out.</td></tr>
                   ) : (
-                    checkouts.map(c => (
-                      <tr key={c.id} className="border-b border-slate-100 hover:bg-slate-50">
-                        <td className="p-3 font-mono font-bold text-blue-900">{c.referenceNumber}</td>
-                        <td className="p-3 font-medium">{c.documentType}</td>
-                        <td className="p-3">{c.application?.applicationNumber || 'N/A'}</td>
-                        <td className="p-3 font-semibold text-slate-800">{c.checkedOutUser?.fullName || c.checkedOutUser?.username || 'Officer'}</td>
-                        <td className="p-3 text-slate-500">{new Date(c.checkedOutAt || Date.now()).toLocaleDateString()}</td>
-                        <td className="p-3 font-mono text-xs">{c.physicalStorageLocation || 'ARCHIVE'}</td>
-                        <td className="p-3 text-right">
-                          <button onClick={() => handleReturnFolder(c.id)} className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-xs shadow-sm">
-                            Register Return
-                          </button>
-                        </td>
-                      </tr>
-                    ))
+                    checkouts.map(c => {
+                      const dueStr = c.checkoutMeta?.expectedReturnDate;
+                      const isOverdue = dueStr && new Date(dueStr) < new Date(new Date().toDateString());
+                      return (
+                        <tr key={c.id} className="border-b border-slate-100 hover:bg-slate-50">
+                          <td className="p-3 font-mono font-bold text-blue-900">{c.referenceNumber || 'N/A'}</td>
+                          <td className="p-3 font-medium">{c.documentType}</td>
+                          <td className="p-3">
+                            <div>{c.applicationNumber || 'N/A'}</div>
+                            {c.parcelCode && <div className="font-mono text-[11px] text-slate-500">{c.parcelCode}</div>}
+                          </td>
+                          <td className="p-3">
+                            <div className="font-semibold text-slate-800">
+                              {c.checkedOutUser?.fullName || c.checkedOutUser?.username || 'Officer'}
+                              {c.checkoutMeta?.borrowerName ? ` (${c.checkoutMeta.borrowerName})` : ''}
+                            </div>
+                            {c.checkoutMeta?.purpose && (
+                              <div className="text-[11px] text-slate-500">{c.checkoutMeta.purpose}</div>
+                            )}
+                          </td>
+                          <td className="p-3 text-slate-600">
+                            <div>Out: {c.checkedOutAt ? new Date(c.checkedOutAt).toLocaleDateString() : 'Today'}</div>
+                            {dueStr && (
+                              <div className={`text-[11px] font-semibold ${isOverdue ? 'text-rose-600' : 'text-slate-500'}`}>
+                                Due: {new Date(dueStr).toLocaleDateString()}{isOverdue ? ' (OVERDUE)' : ''}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-3 font-mono text-xs">{c.physicalStorageLocation || 'NOT INDEXED'}</td>
+                          <td className="p-3 text-right">
+                            <button type="button" onClick={() => handleReturnFolder(c.id)} className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-xs shadow-sm">
+                              Register Return
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Recent Check-out / Return History */}
+          <div>
+            <div className="flex justify-between items-center mb-2">
+              <h4 className="font-bold text-slate-800">Recent Check-out & Return History</h4>
+              <button type="button" onClick={loadCheckoutHistory} className="text-slate-500 hover:text-slate-800 flex items-center gap-1 text-xs">
+                <RefreshCw className="w-3.5 h-3.5" /> Refresh History
+              </button>
+            </div>
+            <div className="overflow-x-auto border border-slate-200 rounded">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold">
+                    <th className="p-2.5">Date / Time</th>
+                    <th className="p-2.5">Action</th>
+                    <th className="p-2.5">Document Ref</th>
+                    <th className="p-2.5">Officer</th>
+                    <th className="p-2.5">Details / Remarks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {checkoutHistory.length === 0 ? (
+                    <tr><td colSpan="5" className="p-5 text-center text-slate-400">No check-out or return movements recorded yet.</td></tr>
+                  ) : (
+                    checkoutHistory.map(log => {
+                      const isOut = log.action === 'DOCUMENT_CHECKED_OUT';
+                      const docRef = log.document?.reference_number || log.document?.referenceNumber || log.new_value?.reference_number || log.new_value?.referenceNumber || log.entity_id;
+                      const actorName = log.user?.full_name || log.user?.fullName || log.user?.username || 'Officer';
+                      const borrower = log.new_value?.checked_out_by_name || log.new_value?.checkedOutByName;
+                      const extBorrower = log.new_value?.borrower_name || log.new_value?.borrowerName;
+                      const note = log.reason || log.new_value?.notes || '';
+                      return (
+                        <tr key={log.id} className="border-b border-slate-100 hover:bg-slate-50">
+                          <td className="p-2.5 text-slate-500">{new Date(log.created_at || log.createdAt).toLocaleString()}</td>
+                          <td className="p-2.5">
+                            <span className={`px-2 py-0.5 rounded font-bold ${isOut ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                              {isOut ? 'CHECKED OUT' : 'RETURNED'}
+                            </span>
+                          </td>
+                          <td className="p-2.5 font-mono font-semibold text-blue-900">{docRef}</td>
+                          <td className="p-2.5">{borrower || actorName}{extBorrower ? ` → ${extBorrower}` : ''}</td>
+                          <td className="p-2.5 text-slate-600">{note || '—'}</td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

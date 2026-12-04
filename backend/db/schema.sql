@@ -556,10 +556,9 @@ CREATE INDEX IF NOT EXISTS idx_login_attempts_lookup ON login_attempts(username,
 -- ============================================
 INSERT INTO lookup_types (type_name, description) VALUES
   ('ACQUISITION_TYPE', 'Types of property acquisition'),
-  ('LAND_USE', 'Land use categories'),
+  ('APPLICATION_TYPE', 'Types of cadastre & registration applications'),
   ('DOCUMENT_TYPE', 'Document types'),
-  ('ORGANIZATION_TYPE', 'Organization types'),
-  ('SERVITUDE_TYPE', 'Types of servitude');
+  ('TRANSACTION_TYPE', 'Types of registration and spatial transactions');
 
 -- ============================================
 -- DEFAULT ADMIN USER (password: admin123)

@@ -224,17 +224,23 @@ export default function PublicHome() {
               <Download className="w-6 h-6 text-emerald-600" /> Download Center: Proclamations & Application Forms
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              {(publicDocuments.length ? publicDocuments : []).map((doc, idx) => (
-                <div key={doc.id || idx} className="p-4 border border-slate-200 rounded-lg flex items-center justify-between hover:border-blue-300 transition bg-slate-50">
-                  <div>
-                    <div className="font-bold text-slate-900 text-sm">{doc.title}</div>
-                    <div className="text-slate-500 mt-1">{doc.document_category || doc.documentCategory || 'General'} | {(doc.mime_type || doc.mimeType || 'PDF').toUpperCase()}</div>
+              {(publicDocuments.length ? publicDocuments : []).map((doc, idx) => {
+                const rawPath = doc.file_path || doc.filePath;
+                const isExternal = rawPath && /^https?:\/\//i.test(rawPath);
+                const isUuid = doc.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(doc.id);
+                const downloadHref = isExternal ? rawPath : (isUuid ? `/api/public/documents/${doc.id}/download` : (rawPath || '#'));
+                return (
+                  <div key={doc.id || idx} className="p-4 border border-slate-200 rounded-lg flex items-center justify-between hover:border-blue-300 transition bg-slate-50">
+                    <div>
+                      <div className="font-bold text-slate-900 text-sm">{doc.title}</div>
+                      <div className="text-slate-500 mt-1">{doc.document_category || doc.documentCategory || 'General'} | {(doc.mime_type || doc.mimeType || 'PDF').toUpperCase()}</div>
+                    </div>
+                    <a href={downloadHref} target="_blank" rel="noreferrer" className="px-3 py-1.5 bg-blue-900 hover:bg-blue-800 text-white rounded font-medium flex items-center gap-1.5">
+                      <Download className="w-3.5 h-3.5" /> Download
+                    </a>
                   </div>
-                  <a href={doc.file_path || doc.filePath || '#'} target="_blank" rel="noreferrer" className="px-3 py-1.5 bg-blue-900 hover:bg-blue-800 text-white rounded font-medium flex items-center gap-1.5">
-                    <Download className="w-3.5 h-3.5" /> Download
-                  </a>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

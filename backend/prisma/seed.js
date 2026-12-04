@@ -9,27 +9,34 @@ const pool = new Pool({ connectionString });
 const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
+const { DEFAULT_LOOKUPS, EXCLUDED_LOOKUP_TYPES } = require('../controllers/lookup.controller');
+
 async function main() {
   console.log('🌱 Seeding database...\n');
 
-  // Create default lookup types
-  console.log('📋 Creating lookup types...');
-  const lookupTypes = [
-    { typeName: 'ACQUISITION_TYPE', description: 'Types of property acquisition' },
-    { typeName: 'LAND_USE', description: 'Land use categories' },
-    { typeName: 'DOCUMENT_TYPE', description: 'Document types' },
-    { typeName: 'ORGANIZATION_TYPE', description: 'Organization types' },
-    { typeName: 'SERVITUDE_TYPE', description: 'Types of servitude' },
-  ];
+  // Remove excluded lookup types and seed active lookup types & default values
+  console.log('📋 Syncing lookup types and default values...');
+  await prisma.lookupType.deleteMany({
+    where: { typeName: { in: EXCLUDED_LOOKUP_TYPES } }
+  });
 
-  for (const type of lookupTypes) {
-    await prisma.lookupType.upsert({
+  for (const type of DEFAULT_LOOKUPS) {
+    const lookupType = await prisma.lookupType.upsert({
       where: { typeName: type.typeName },
-      update: {},
-      create: type,
+      update: { description: type.description },
+      create: { typeName: type.typeName, description: type.description },
+    });
+
+    await prisma.lookupValue.createMany({
+      data: type.values.map((v) => ({
+        lookupTypeId: lookupType.id,
+        code: v.code,
+        value: v.value,
+      })),
+      skipDuplicates: true,
     });
   }
-  console.log('✅ Lookup types created\n');
+  console.log('✅ Lookup types and values synced\n');
 
   // Create default users
   console.log('👤 Creating default users...');

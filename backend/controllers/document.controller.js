@@ -49,7 +49,8 @@ exports.getByApplication = async (req, res, next) => {
         uploader: {
           select: {
             id: true,
-            fullName: true
+            fullName: true,
+            role: true
           }
         }
       }
@@ -165,7 +166,8 @@ exports.upload = async (req, res, next) => {
         uploader: {
           select: {
             id: true,
-            fullName: true
+            fullName: true,
+            role: true
           }
         }
       }
@@ -216,32 +218,59 @@ const getAbsoluteFilePath = (docFilePath) => {
   return storageService.resolveLocalPath(docFilePath);
 };
 
+const buildPhysicalLocation = ({
+  physical_storage_location,
+  region,
+  city,
+  wereda,
+  block,
+  section,
+  shelf,
+  cell,
+  cabinet,
+  box,
+  folder
+}) => {
+  if (physical_storage_location && String(physical_storage_location).trim()) {
+    return String(physical_storage_location).trim();
+  }
+  const parts = [];
+  if (region) parts.push(`REG-${String(region).trim()}`);
+  if (city) parts.push(`CITY-${String(city).trim()}`);
+  if (wereda) parts.push(`WER-${String(wereda).trim()}`);
+  if (block) parts.push(`BLK-${String(block).trim()}`);
+  if (section) parts.push(`SEC-${String(section).trim()}`);
+  if (shelf) parts.push(`SH-${String(shelf).trim()}`);
+  if (cell) parts.push(`CELL-${String(cell).trim()}`);
+  if (cabinet) parts.push(`CAB-${String(cabinet).trim()}`);
+  if (box) parts.push(`BX-${String(box).trim()}`);
+  if (folder) parts.push(`FLD-${String(folder).trim()}`);
+  return parts.length > 0 ? parts.join('/') : 'ARCHIVE';
+};
+
 exports.archive = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { physical_storage_location, region, city, wereda, block, shelf, cell, cabinet, box, folder } = req.body;
-    
-    let location = physical_storage_location;
-    if (!location) {
-      const parts = [];
-      if (region) parts.push(`REG-${region}`);
-      if (city) parts.push(`CITY-${city}`);
-      if (wereda) parts.push(`WER-${wereda}`);
-      if (block) parts.push(`BLK-${block}`);
-      if (shelf) parts.push(`SH-${shelf}`);
-      if (cell) parts.push(`CELL-${cell}`);
-      if (cabinet) parts.push(`CAB-${cabinet}`);
-      if (box) parts.push(`BX-${box}`);
-      if (folder) parts.push(`FLD-${folder}`);
-      if (parts.length > 0) location = parts.join('/');
-    }
+    const existing = await prisma.document.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundError('Document not found');
+
+    const location = buildPhysicalLocation(req.body || {});
 
     const doc = await prisma.document.update({
       where: { id },
       data: {
         archived: true,
         archivedAt: new Date(),
-        physicalStorageLocation: location || 'ARCHIVE'
+        physicalStorageLocation: location
+      },
+      include: {
+        application: {
+          select: {
+            applicationNumber: true,
+            applicantName: true,
+            parcel: { select: { parcelCode: true } }
+          }
+        }
       }
     });
 
@@ -250,7 +279,42 @@ exports.archive = async (req, res, next) => {
       action: 'DOCUMENT_ARCHIVED',
       entityType: 'DOCUMENT',
       entityId: id,
+      previousValue: {
+        archived: existing.archived,
+        physicalStorageLocation: existing.physicalStorageLocation
+      },
       newValue: { physicalStorageLocation: doc.physicalStorageLocation },
+      req
+    });
+
+    res.json(serialize({ ...doc, fileSize: doc.fileSize?.toString() || '0' }));
+  } catch (err) { next(err); }
+};
+
+exports.unarchive = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const existing = await prisma.document.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundError('Document not found');
+
+    const doc = await prisma.document.update({
+      where: { id },
+      data: {
+        archived: false,
+        archivedAt: null,
+        physicalStorageLocation: null
+      }
+    });
+
+    await createAuditLog({
+      userId: req.user.id,
+      action: 'DOCUMENT_UNARCHIVED',
+      entityType: 'DOCUMENT',
+      entityId: id,
+      previousValue: {
+        archived: existing.archived,
+        physicalStorageLocation: existing.physicalStorageLocation
+      },
       req
     });
 
@@ -261,33 +325,88 @@ exports.archive = async (req, res, next) => {
 exports.checkout = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const { borrower_user_id, borrower_name, purpose, expected_return_date } = req.body || {};
+
     const existing = await prisma.document.findUnique({ where: { id } });
     if (!existing) throw new NotFoundError('Document not found');
     if (existing.checkedOutBy) throw new ValidationError('Document already checked out');
 
+    let targetUserId = req.user.id;
+    let targetUserName = req.user.fullName || req.user.username;
+
+    if (borrower_user_id) {
+      const targetUser = await prisma.user.findUnique({
+        where: { id: borrower_user_id },
+        select: { id: true, fullName: true, username: true, isActive: true }
+      });
+      if (!targetUser) {
+        throw new ValidationError('Selected borrowing officer was not found');
+      }
+      if (!targetUser.isActive) {
+        throw new ValidationError('Selected borrowing officer account is inactive');
+      }
+      targetUserId = targetUser.id;
+      targetUserName = targetUser.fullName || targetUser.username;
+    }
+
     const doc = await prisma.document.update({
       where: { id },
       data: {
-        checkedOutBy: req.user.id,
+        checkedOutBy: targetUserId,
         checkedOutAt: new Date()
+      },
+      include: {
+        application: {
+          select: {
+            applicationNumber: true,
+            applicantName: true,
+            parcel: { select: { parcelCode: true } }
+          }
+        },
+        checkedOutUser: {
+          select: { id: true, fullName: true, username: true, role: true }
+        }
       }
     });
+
+    const checkoutMeta = {
+      checkedOutByUserId: targetUserId,
+      checkedOutByName: targetUserName,
+      borrowerName: borrower_name ? String(borrower_name).trim() : null,
+      purpose: purpose ? String(purpose).trim() : null,
+      expectedReturnDate: expected_return_date || null,
+      referenceNumber: existing.referenceNumber,
+      physicalStorageLocation: existing.physicalStorageLocation
+    };
 
     await createAuditLog({
       userId: req.user.id,
       action: 'DOCUMENT_CHECKED_OUT',
       entityType: 'DOCUMENT',
       entityId: id,
+      newValue: checkoutMeta,
+      reason: checkoutMeta.purpose || (checkoutMeta.borrowerName ? `Issued to ${checkoutMeta.borrowerName}` : null),
       req
     });
 
-    res.json(serialize({ ...doc, fileSize: doc.fileSize?.toString() || '0' }));
+    res.json(serialize({ ...doc, fileSize: doc.fileSize?.toString() || '0', checkoutMeta }));
   } catch (err) { next(err); }
 };
 
 exports.checkin = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const { notes } = req.body || {};
+
+    const existing = await prisma.document.findUnique({
+      where: { id },
+      include: {
+        checkedOutUser: { select: { id: true, fullName: true, username: true } }
+      }
+    });
+    if (!existing) throw new NotFoundError('Document not found');
+    if (!existing.checkedOutBy) throw new ValidationError('Document is not currently checked out');
+
     const doc = await prisma.document.update({
       where: { id },
       data: {
@@ -301,10 +420,64 @@ exports.checkin = async (req, res, next) => {
       action: 'DOCUMENT_CHECKED_IN',
       entityType: 'DOCUMENT',
       entityId: id,
+      previousValue: {
+        checkedOutBy: existing.checkedOutBy,
+        checkedOutUser: existing.checkedOutUser?.fullName || existing.checkedOutUser?.username || null,
+        checkedOutAt: existing.checkedOutAt
+      },
+      newValue: {
+        referenceNumber: existing.referenceNumber,
+        physicalStorageLocation: existing.physicalStorageLocation,
+        notes: notes ? String(notes).trim() : null
+      },
+      reason: notes ? String(notes).trim() : null,
       req
     });
 
     res.json(serialize({ ...doc, fileSize: doc.fileSize?.toString() || '0' }));
+  } catch (err) { next(err); }
+};
+
+exports.getOfficers = async (req, res, next) => {
+  try {
+    const users = await prisma.user.findMany({
+      where: { isActive: true },
+      select: { id: true, fullName: true, username: true, role: true },
+      orderBy: { fullName: 'asc' }
+    });
+    res.json(serialize(users));
+  } catch (err) { next(err); }
+};
+
+exports.getCheckoutHistory = async (req, res, next) => {
+  try {
+    const logs = await prisma.auditLog.findMany({
+      where: {
+        entityType: 'DOCUMENT',
+        action: { in: ['DOCUMENT_CHECKED_OUT', 'DOCUMENT_CHECKED_IN'] }
+      },
+      include: {
+        user: { select: { id: true, fullName: true, username: true, role: true } }
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 30
+    });
+
+    const docIds = [...new Set(logs.map(l => l.entityId).filter(Boolean))];
+    const docs = docIds.length > 0
+      ? await prisma.document.findMany({
+          where: { id: { in: docIds } },
+          select: { id: true, referenceNumber: true, documentType: true, physicalStorageLocation: true }
+        })
+      : [];
+    const docMap = new Map(docs.map(d => [d.id, d]));
+
+    const enriched = logs.map(log => ({
+      ...log,
+      document: docMap.get(log.entityId) || null
+    }));
+
+    res.json(serialize(enriched));
   } catch (err) { next(err); }
 };
 
@@ -319,12 +492,17 @@ exports.search = async (req, res, next) => {
     if (checked_out === 'false') where.checkedOutBy = null;
     if (archived === 'true') where.archived = true;
     if (archived === 'false') where.archived = false;
-    if (q) {
+    if (q && q.trim()) {
+      const term = q.trim();
       where.OR = [
-        { referenceNumber: { contains: q, mode: 'insensitive' } },
-        { fileName: { contains: q, mode: 'insensitive' } },
-        { description: { contains: q, mode: 'insensitive' } },
-        { physicalStorageLocation: { contains: q, mode: 'insensitive' } }
+        { referenceNumber: { contains: term, mode: 'insensitive' } },
+        { documentType: { contains: term, mode: 'insensitive' } },
+        { fileName: { contains: term, mode: 'insensitive' } },
+        { description: { contains: term, mode: 'insensitive' } },
+        { physicalStorageLocation: { contains: term, mode: 'insensitive' } },
+        { application: { applicationNumber: { contains: term, mode: 'insensitive' } } },
+        { application: { applicantName: { contains: term, mode: 'insensitive' } } },
+        { application: { parcel: { parcelCode: { contains: term, mode: 'insensitive' } } } }
       ];
     }
 
@@ -342,15 +520,34 @@ exports.search = async (req, res, next) => {
           select: { id: true, fullName: true, username: true }
         },
         checkedOutUser: {
-          select: { id: true, fullName: true, username: true }
+          select: { id: true, fullName: true, username: true, role: true }
         }
       },
       orderBy: { createdAt: 'desc' }
     });
 
+    const checkedOutIds = docs.filter(d => d.checkedOutBy).map(d => d.id);
+    const metaByDocId = new Map();
+    if (checkedOutIds.length > 0) {
+      const checkoutLogs = await prisma.auditLog.findMany({
+        where: {
+          entityType: 'DOCUMENT',
+          entityId: { in: checkedOutIds },
+          action: 'DOCUMENT_CHECKED_OUT'
+        },
+        orderBy: { createdAt: 'desc' }
+      });
+      for (const log of checkoutLogs) {
+        if (!metaByDocId.has(log.entityId)) {
+          metaByDocId.set(log.entityId, log.newValue || null);
+        }
+      }
+    }
+
     const docsResponse = docs.map(doc => ({
       ...doc,
-      fileSize: doc.fileSize?.toString() || '0'
+      fileSize: doc.fileSize?.toString() || '0',
+      checkoutMeta: doc.checkedOutBy ? (metaByDocId.get(doc.id) || null) : null
     }));
 
     res.json(serialize(docsResponse));

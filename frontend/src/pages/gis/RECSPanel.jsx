@@ -11,13 +11,15 @@ import {
   XCircle, RotateCcw, MapPin, GitCommit, Pentagon,
   Layers as LayersIcon, Check, AlertCircle, HelpCircle, X,
   Minimize2, ExternalLink, Settings, Eye, ChevronDown, ListFilter,
-  ArrowUp, ArrowDown, ShieldCheck, Printer, Play, FolderMinus, UploadCloud
+  ArrowUp, ArrowDown, ShieldCheck, Printer, Play, FolderMinus, UploadCloud,
+  FileText, Download
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import client from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import RECSLoginModal from './RECSLoginModal';
 import AddVectorLayerModal, { SAMPLE_SURVEY_DATASETS } from './AddVectorLayerModal';
+import ParcelInfoDialog from './ParcelInfoDialog';
 
 const KOMBOLCHA_CENTER = [11.0864, 39.7368];
 
@@ -62,6 +64,56 @@ function polygonAreaSqm(coords) {
     area += (lng2 - lng1) * (2 + Math.sin(lat1) + Math.sin(lat2));
   }
   return Math.abs(area * R * R / 2);
+}
+
+function segmentDistanceM(a, b) {
+  if (!a || !b) return 0;
+  return L.latLng(a[0], a[1]).distanceTo(L.latLng(b[0], b[1]));
+}
+
+function pathLengthM(coords, closed = false) {
+  if (!coords || coords.length < 2) return 0;
+  let total = 0;
+  for (let i = 0; i < coords.length - 1; i++) {
+    total += segmentDistanceM(coords[i], coords[i + 1]);
+  }
+  if (closed && coords.length >= 3) {
+    total += segmentDistanceM(coords[coords.length - 1], coords[0]);
+  }
+  return total;
+}
+
+function computeParcelMetrics(coords, closed = true) {
+  const safeCoords = Array.isArray(coords) ? coords : [];
+  const areaSqm = closed && safeCoords.length >= 3 ? polygonAreaSqm(safeCoords) : 0;
+  const perimeterM = pathLengthM(safeCoords, closed);
+  const vertices = safeCoords.map(([lat, lng], index) => {
+    const utm = latLngToUtm37N(lat, lng);
+    return { index, lat, lng, easting: utm.easting, northing: utm.northing };
+  });
+  const edgeCount = closed
+    ? (safeCoords.length >= 3 ? safeCoords.length : Math.max(0, safeCoords.length - 1))
+    : Math.max(0, safeCoords.length - 1);
+  const edges = [];
+  for (let i = 0; i < edgeCount; i++) {
+    const toIndex = (i + 1) % safeCoords.length;
+    const a = safeCoords[i];
+    const b = safeCoords[toIndex];
+    edges.push({
+      index: i,
+      fromIndex: i,
+      toIndex,
+      lengthM: segmentDistanceM(a, b),
+      midpoint: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+    });
+  }
+  return {
+    areaSqm,
+    areaHa: areaSqm / 10000,
+    perimeterM,
+    vertices,
+    edges
+  };
 }
 
 function mergeParcelBoundaries(parcelList) {
@@ -354,6 +406,8 @@ function MapDrawHandler({
   onAddVertex,
   onFinishShape,
   onDrawPoint,
+  onMouseMoveDraw,
+  onMouseOutDraw,
   onSplitDragStart,
   onSplitDragMove,
   onSplitComplete
@@ -451,6 +505,17 @@ function MapDrawHandler({
       const point = { lat: e.latlng.lat, lng: e.latlng.lng };
       if (activeTool === 'draw_point') onDrawPoint(point);
       if (activeTool === 'draw_polygon' || activeTool === 'draw_building' || activeTool === 'draw_line') onAddVertex(point);
+    },
+    mousemove(e) {
+      if (splitMode || !editingEnabled) return;
+      if (activeTool === 'draw_polygon' || activeTool === 'draw_building' || activeTool === 'draw_line') {
+        onMouseMoveDraw?.({ lat: e.latlng.lat, lng: e.latlng.lng });
+      }
+    },
+    mouseout() {
+      if (activeTool === 'draw_polygon' || activeTool === 'draw_building' || activeTool === 'draw_line') {
+        onMouseOutDraw?.();
+      }
     },
     dblclick(e) {
       if (!editingEnabled) return;
@@ -697,8 +762,7 @@ export default function RECSPanel() {
     undoRedo: false,
     transactions: true,
     topologyChecker: true,
-    layersPanel: true,
-    layerOrderPanel: true
+    layersPanel: true
   });
 
   // Toolbars visibility
@@ -715,6 +779,20 @@ export default function RECSPanel() {
   const [activeTool, setActiveTool] = useState('pan');
   const [editingEnabled, setEditingEnabled] = useState(false);
   const [sketchPoints, setSketchPoints] = useState([]);
+  const [sketchCursor, setSketchCursor] = useState(null);
+  const [draggingSketchMidpoint, setDraggingSketchMidpoint] = useState(null); // { edgeIndex, lat, lng }
+  const [draggingMidpoint, setDraggingMidpoint] = useState(null); // { parcelId, edgeIndex, lat, lng }
+
+  useEffect(() => {
+    const drawing = activeTool === 'draw_polygon' || activeTool === 'draw_building' || activeTool === 'draw_line';
+    if (!drawing || !editingEnabled) {
+      setSketchCursor(null);
+      setDraggingSketchMidpoint(null);
+    }
+    if (activeTool !== 'node') {
+      setDraggingMidpoint(null);
+    }
+  }, [activeTool, editingEnabled]);
 
   // Map state
   const [currentCoords, setCurrentCoords] = useState({ easting: '444011.22', northing: '778758.30' });
@@ -783,6 +861,7 @@ export default function RECSPanel() {
 
   // Transaction documents for View Document validation
   const [txnDocuments, setTxnDocuments] = useState([]); // [{ id, fileName, documentType, category, ... }]
+  const [viewDocsModal, setViewDocsModal] = useState(null); // { txn, documents, selectedDoc, loading, uploaderFilter }
   
   // Imported Survey Layers (Screenshots 4 & 5: media_1791218484393.png & media_1791218539117.png)
   const [importedSurveyLayers, setImportedSurveyLayers] = useState([]); // [{ id, name, file, color, points, visible }]
@@ -1104,39 +1183,117 @@ export default function RECSPanel() {
     toast.success('Node Tool Active: Drag vertices to reshape parcel boundaries');
   };
 
-  const moveNodeVertex = (parcelId, vertexIndex, latLng, updateArea = false) => {
-    return parcelsRef.current.map(parcel => {
-      if (parcel.id !== parcelId) return parcel;
-      const coordinates = parcel.coordinates.map((coordinate, index) => (
-        index === vertexIndex ? [latLng.lat, latLng.lng] : coordinate
-      ));
-      return {
-        ...parcel,
-        coordinates,
-        ...(updateArea ? { areaSqm: Number(polygonAreaSqm(coordinates).toFixed(2)) } : {})
-      };
-    });
+  const updateNodeVertex = (parcelId, vertexIndex, event, commitToHistory) => {
+    const latLng = event.target.getLatLng();
+    const target = parcelsRef.current.find(parcel => parcel.id === parcelId);
+    if (!target) return;
+    const nextCoords = target.coordinates.map((coordinate, index) => (
+      index === vertexIndex ? [latLng.lat, latLng.lng] : coordinate
+    ));
+    applyParcelCoordinatesUpdate(parcelId, nextCoords, commitToHistory);
   };
 
   const handleNodeDrag = (parcelId, vertexIndex, event) => {
-    const updatedParcels = moveNodeVertex(parcelId, vertexIndex, event.target.getLatLng());
-    parcelsRef.current = updatedParcels;
-    setParcels(updatedParcels);
+    updateNodeVertex(parcelId, vertexIndex, event, false);
   };
 
   const handleNodeDragEnd = (parcelId, vertexIndex, event) => {
-    const updatedParcels = moveNodeVertex(parcelId, vertexIndex, event.target.getLatLng(), true);
+    updateNodeVertex(parcelId, vertexIndex, event, true);
+  };
+
+  const applyParcelCoordinatesUpdate = (parcelId, coordinates, commitToHistory = false) => {
+    const areaSqm = Number(polygonAreaSqm(coordinates).toFixed(2));
+    const updatedParcels = parcelsRef.current.map(parcel => (
+      parcel.id === parcelId
+        ? { ...parcel, coordinates, areaSqm }
+        : parcel
+    ));
     const updatedParcel = updatedParcels.find(parcel => parcel.id === parcelId);
     parcelsRef.current = updatedParcels;
-    pushHistory(updatedParcels);
-    setBorderPoints(borderPointsFromParcels(updatedParcels));
-    setIdentifyModalParcel(current => current?.id === parcelId ? updatedParcel : current);
-    setEditFormData(current => current?.id === parcelId
-      ? { ...current, areaSqm: updatedParcel.areaSqm }
-      : current);
-    setLoadedTxnData(current => current?.taskParcel?.id === parcelId
-      ? { ...current, taskParcel: updatedParcel }
-      : current);
+    if (commitToHistory) {
+      pushHistory(updatedParcels);
+      setBorderPoints(borderPointsFromParcels(updatedParcels));
+    } else {
+      setParcels(updatedParcels);
+    }
+    if (updatedParcel) {
+      setIdentifyModalParcel(current => current?.id === parcelId ? updatedParcel : current);
+      setEditFormData(current => current?.id === parcelId
+        ? { ...current, areaSqm: updatedParcel.areaSqm }
+        : current);
+      setLoadedTxnData(current => current?.taskParcel?.id === parcelId
+        ? { ...current, taskParcel: updatedParcel }
+        : current);
+    }
+    return updatedParcel;
+  };
+
+  const handleMidpointDragStart = (parcelId, edgeIndex, midpoint) => {
+    setDraggingMidpoint({ parcelId, edgeIndex, lat: midpoint[0], lng: midpoint[1] });
+  };
+
+  const handleMidpointDrag = (parcelId, edgeIndex, event) => {
+    const latLng = event.target.getLatLng();
+    setDraggingMidpoint({ parcelId, edgeIndex, lat: latLng.lat, lng: latLng.lng });
+  };
+
+  const handleMidpointDragEnd = (parcelId, edgeIndex, event) => {
+    const latLng = event.target.getLatLng();
+    const target = parcelsRef.current.find(parcel => parcel.id === parcelId);
+    setDraggingMidpoint(null);
+    if (!target) return;
+    const nextCoords = [...target.coordinates];
+    nextCoords.splice(edgeIndex + 1, 0, [latLng.lat, latLng.lng]);
+    applyParcelCoordinatesUpdate(parcelId, nextCoords, true);
+  };
+
+  const handleDeleteParcelVertex = (parcelId, vertexIndex) => {
+    const target = parcelsRef.current.find(parcel => parcel.id === parcelId);
+    if (!target || (target.coordinates || []).length <= 3) {
+      toast.error('A parcel polygon needs at least 3 vertices');
+      return;
+    }
+    const nextCoords = target.coordinates.filter((_, idx) => idx !== vertexIndex);
+    applyParcelCoordinatesUpdate(parcelId, nextCoords, true);
+  };
+
+  const handleUpdateParcelVertexCoord = (parcelId, vertexIndex, lat, lng) => {
+    const target = parcelsRef.current.find(parcel => parcel.id === parcelId);
+    if (!target) return;
+    const nextCoords = target.coordinates.map((coord, idx) => (
+      idx === vertexIndex ? [lat, lng] : coord
+    ));
+    applyParcelCoordinatesUpdate(parcelId, nextCoords, true);
+  };
+
+  const handleSketchVertexDrag = (vertexIndex, event) => {
+    const latLng = event.target.getLatLng();
+    setSketchPoints(prev => prev.map((pt, idx) => (
+      idx === vertexIndex ? { lat: latLng.lat, lng: latLng.lng } : pt
+    )));
+  };
+
+  const handleSketchMidpointDragStart = (edgeIndex, midpoint) => {
+    setDraggingSketchMidpoint({ edgeIndex, lat: midpoint[0], lng: midpoint[1] });
+  };
+
+  const handleSketchMidpointDrag = (edgeIndex, event) => {
+    const latLng = event.target.getLatLng();
+    setDraggingSketchMidpoint({ edgeIndex, lat: latLng.lat, lng: latLng.lng });
+  };
+
+  const handleSketchMidpointDragEnd = (edgeIndex, event) => {
+    const latLng = event.target.getLatLng();
+    setDraggingSketchMidpoint(null);
+    setSketchPoints(prev => {
+      const next = [...prev];
+      next.splice(edgeIndex + 1, 0, { lat: latLng.lat, lng: latLng.lng });
+      return next;
+    });
+  };
+
+  const handleDeleteSketchPoint = (vertexIndex) => {
+    setSketchPoints(prev => prev.filter((_, idx) => idx !== vertexIndex));
   };
 
   // Topology validation checker
@@ -1173,6 +1330,12 @@ export default function RECSPanel() {
     setActiveTool(tool);
     setEditingEnabled(true);
     setSketchPoints([]);
+    setSketchCursor(null);
+    setDraggingSketchMidpoint(null);
+    setDraggingMidpoint(null);
+    setIdentifyModalParcel(null);
+    setIsEditingParcel(false);
+    setEditFormData(null);
     if (tool === 'draw_polygon') {
       toast.success('Draw parcel: click vertices, double-click or right-click to close');
     } else if (tool === 'draw_building') {
@@ -1216,10 +1379,19 @@ export default function RECSPanel() {
 
   const applyPolygonToTask = (coords) => {
     const area = Number(polygonAreaSqm(coords).toFixed(2));
-    const target = findTaskParcel();
+    let target = findTaskParcel();
     if (!target) {
-      toast.error('Load the first-registration transaction (or select its parcel) before drawing');
-      return;
+      target = {
+        id: `prc-draft-${Date.now()}`,
+        parcelCode: `NEW-${Date.now().toString().slice(-6)}`,
+        owner: 'Unregistered',
+        landUse: 'Residential',
+        areaSqm: area,
+        status: 'PENDING',
+        coordinates: coords,
+        region: 'Amhara',
+        city: 'Kombolcha'
+      };
     }
     const updatedParcel = { ...target, coordinates: coords, areaSqm: area || target.areaSqm };
     const others = parcels.filter(p => p.id !== target.id);
@@ -1228,11 +1400,24 @@ export default function RECSPanel() {
     setSelectedParcelIds([target.id]);
     setBorderPoints(borderPointsFromParcels(next));
     setIdentifyModalParcel(updatedParcel);
+    setEditFormData({
+      id: updatedParcel.id,
+      parcelCode: updatedParcel.parcelCode,
+      owner: updatedParcel.owner,
+      landUse: updatedParcel.landUse,
+      areaSqm: updatedParcel.areaSqm,
+      status: updatedParcel.status
+    });
+    setIsEditingParcel(true);
+    setEditingEnabled(true);
+    setActiveTool('node');
     if (loadedTxnData) {
       setLoadedTxnData({ ...loadedTxnData, taskParcel: updatedParcel });
     }
     setSketchPoints([]);
-    toast.success(`Parcel ${target.parcelCode} boundary captured (${area} m²). Save to store it.`);
+    setSketchCursor(null);
+    setDraggingSketchMidpoint(null);
+    toast.success(`Parcel ${target.parcelCode} boundary captured (${area} m²). Drag corners or line midpoints to adjust, then save.`);
   };
 
   const handleAddVertex = (point) => {
@@ -1364,34 +1549,60 @@ export default function RECSPanel() {
     setIsEditingParcel(true);
   };
 
-  // Save edited parcel attributes
-  const handleSaveParcelAttributes = () => {
+  // Save edited parcel attributes and corrected boundary
+  const handleSaveParcelAttributes = async () => {
     if (!editFormData) return;
-    setParcels(prev => prev.map(p => {
-      if (p.id === editFormData.id) {
-        return {
-          ...p,
-          parcelCode: editFormData.parcelCode,
-          owner: editFormData.owner,
-          landUse: editFormData.landUse,
-          areaSqm: Number(editFormData.areaSqm) || p.areaSqm,
-          status: editFormData.status
-        };
+    const currentParcel = parcelsRef.current.find(p => p.id === editFormData.id) || identifyModalParcel;
+    const computedArea = currentParcel?.coordinates?.length >= 3
+      ? Number(polygonAreaSqm(currentParcel.coordinates).toFixed(2))
+      : 0;
+    const nextArea = Number(editFormData.areaSqm) || computedArea || currentParcel?.areaSqm || 0;
+    const updatedParcel = {
+      ...(currentParcel || {}),
+      id: editFormData.id,
+      parcelCode: editFormData.parcelCode,
+      owner: editFormData.owner,
+      landUse: editFormData.landUse,
+      areaSqm: nextArea,
+      status: editFormData.status
+    };
+
+    const nextParcels = parcelsRef.current.map(p => (p.id === editFormData.id ? updatedParcel : p));
+    parcelsRef.current = nextParcels;
+    setParcels(nextParcels);
+    setIdentifyModalParcel(updatedParcel);
+    setEditFormData({
+      id: updatedParcel.id,
+      parcelCode: updatedParcel.parcelCode,
+      owner: updatedParcel.owner,
+      landUse: updatedParcel.landUse,
+      areaSqm: updatedParcel.areaSqm,
+      status: updatedParcel.status
+    });
+    setLoadedTxnData(current => current?.taskParcel?.id === updatedParcel.id
+      ? { ...current, taskParcel: updatedParcel }
+      : current);
+
+    const isDbParcel = updatedParcel.id && !String(updatedParcel.id).startsWith('prc-') && !String(updatedParcel.id).startsWith('mrg-');
+    if (isDbParcel && (updatedParcel.coordinates || []).length >= 3) {
+      try {
+        await client.put(`/parcels/${updatedParcel.id}`, {
+          parcel_code: updatedParcel.parcelCode,
+          land_use: updatedParcel.landUse,
+          area_sqm: Number(nextArea).toFixed(2),
+          geometry_wkt: latLngsToWkt(updatedParcel.coordinates)
+        });
+        toast.success(`Parcel ${updatedParcel.parcelCode} boundary & attributes saved`);
+        return;
+      } catch (err) {
+        toast.error(err.response?.data?.message || 'Saved locally, but server update failed');
+        return;
       }
-      return p;
-    }));
-    setIsEditingParcel(false);
-    setEditFormData(null);
-    setIdentifyModalParcel(null);
-    toast.success(`Parcel attributes updated successfully`);
+    }
+    toast.success(`Parcel ${updatedParcel.parcelCode} information & boundary updated`);
   };
 
-  // Cancel editing parcel attributes
-  const handleCancelParcelEdit = () => {
-    setIsEditingParcel(false);
-    setEditFormData(null);
-    setIdentifyModalParcel(null);
-  };
+
 
   // Filtered transactions
   const filteredTransactions = useMemo(() => {
@@ -1598,16 +1809,64 @@ export default function RECSPanel() {
     });
   };
 
-  // Fetch documents attached to a transaction (via its application)
-  const loadTxnDocuments = async (applicationId) => {
-    if (!applicationId) {
+  const normalizeTxnDoc = (doc) => ({
+    id: doc.id,
+    category: doc.category || 'DOCUMENT',
+    documentType: doc.documentType || doc.document_type || 'Document',
+    referenceNumber: doc.referenceNumber || doc.reference_number || '',
+    fileName: doc.fileName || doc.file_name || 'Document',
+    mimeType: doc.mimeType || doc.mime_type || '',
+    description: doc.description || '',
+    physicalStorageLocation: doc.physicalStorageLocation || doc.physical_storage_location || '',
+    uploaderName: doc.uploader?.fullName || doc.uploader_name || doc.uploaderName || '',
+    uploaderRole: doc.uploader?.role || doc.uploader_role || doc.uploaderRole || '',
+    createdAt: doc.createdAt || doc.created_at || null
+  });
+
+  // Fetch all documents attached to a transaction (via transaction and/or application)
+  const loadTxnDocuments = async (txnOrAppId) => {
+    const isTxnObj = typeof txnOrAppId === 'object' && txnOrAppId !== null;
+    const txnId = isTxnObj ? txnOrAppId.id : null;
+    const applicationId = isTxnObj ? txnOrAppId.applicationId : txnOrAppId;
+
+    if (!txnId && !applicationId) {
       setTxnDocuments([]);
       toast.error('No application linked to this transaction');
       return [];
     }
+
     try {
-      const { data } = await client.get(`/documents/application/${applicationId}`);
-      const docs = Array.isArray(data) ? data : [];
+      const requests = [];
+      if (applicationId) requests.push(client.get(`/documents/application/${applicationId}`));
+      if (txnId) requests.push(client.get(`/transactions/${txnId}`));
+
+      const results = await Promise.allSettled(requests);
+      const byId = new Map();
+
+      results.forEach((result) => {
+        if (result.status !== 'fulfilled') return;
+        const payload = result.value?.data;
+        const rawDocs = Array.isArray(payload)
+          ? payload
+          : (Array.isArray(payload?.documents) ? payload.documents : []);
+        rawDocs.forEach((raw) => {
+          if (!raw?.id) return;
+          const normalized = normalizeTxnDoc(raw);
+          const existing = byId.get(normalized.id);
+          if (!existing) {
+            byId.set(normalized.id, normalized);
+          } else {
+            byId.set(normalized.id, {
+              ...existing,
+              ...normalized,
+              uploaderName: normalized.uploaderName || existing.uploaderName,
+              uploaderRole: normalized.uploaderRole || existing.uploaderRole
+            });
+          }
+        });
+      });
+
+      const docs = Array.from(byId.values());
       setTxnDocuments(docs);
       return docs;
     } catch (err) {
@@ -1618,10 +1877,38 @@ export default function RECSPanel() {
     }
   };
 
+  // Open all uploaded documents modal for a transaction
+  const openTransactionDocumentsModal = async (txn) => {
+    setTxnContextMenu(null);
+    setViewDocsModal({
+      txn,
+      documents: [],
+      selectedDoc: null,
+      loading: true,
+      uploaderFilter: 'ALL'
+    });
+    const docs = await loadTxnDocuments(txn);
+    const doDocs = docs.filter((doc) => doc.uploaderRole === 'DO');
+    const initialDoc = doDocs[0] || docs[0] || null;
+    setViewDocsModal({
+      txn,
+      documents: docs,
+      selectedDoc: initialDoc,
+      loading: false,
+      uploaderFilter: 'ALL'
+    });
+  };
+
   // Open document preview in a new tab
   const openDocumentView = (docId) => {
-    const token = localStorage.getItem('crprs_token');
+    const token = localStorage.getItem('crprs_token') || '';
     window.open(`/api/documents/${docId}/preview?token=${token}`, '_blank');
+  };
+
+  // Download document
+  const downloadDocument = (docId) => {
+    const token = localStorage.getItem('crprs_token') || '';
+    window.open(`/api/documents/${docId}/download?token=${token}`, '_blank');
   };
 
   // Import Survey Layer handler (Section 3.3.4)
@@ -1645,89 +1932,12 @@ export default function RECSPanel() {
   }, []);
 
   return (
-    <div className="recs-desktop-app flex flex-col h-[calc(100vh-4.5rem)] bg-[#ece9d8] text-slate-800 font-sans select-none border-2 border-[#0055ea] shadow-2xl rounded-xs overflow-hidden">
-      
-      {/* 1. TOP WINDOW TITLEBAR (Screenshot 2 styling: blue diamond + NCRPRS) */}
-      <div className="bg-gradient-to-r from-[#0055ea] via-[#0055ea] to-[#3a83f7] text-white px-2 py-1 flex items-center justify-between text-xs font-semibold shadow-inner select-none">
-        <div className="flex items-center gap-2">
-          <span className="text-white font-extrabold text-sm drop-shadow">◆</span>
-          <span className="tracking-wide text-white drop-shadow font-bold">NCRPRS - Real Estate Cadastre System (RECS)</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button 
-            onClick={() => setShowLoginModal(true)} 
-            className="text-[11px] px-2 py-0.5 bg-blue-700 hover:bg-blue-600 rounded text-white flex items-center gap-1 border border-blue-400"
-            title="Open Legacy RECS Login Window"
-          >
-            <span>RECS Login Window</span>
-          </button>
-          <div className="flex items-center gap-1 pl-2">
-            <button className="w-5 h-4 bg-[#ece9d8] hover:bg-white text-slate-800 text-[10px] font-bold flex items-center justify-center rounded-xs shadow-xs border border-slate-400">-</button>
-            <button className="w-5 h-4 bg-[#ece9d8] hover:bg-white text-slate-800 text-[10px] font-bold flex items-center justify-center rounded-xs shadow-xs border border-slate-400">□</button>
-            <button onClick={() => toast('RECS Window Closed', { icon: '🚪' })} className="w-5 h-4 bg-[#d93829] hover:bg-red-700 text-white text-[10px] font-bold flex items-center justify-center rounded-xs shadow-xs border border-red-900">✕</button>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. MENU BAR (Dark slate/navy blue #1b365d) */}
-      <div className="bg-[#1b365d] text-white px-3 py-1 flex items-center gap-5 text-xs font-medium border-b border-[#0f2442] relative select-none">
-        <button className="hover:text-blue-200 transition py-0.5" onClick={() => toast('Project menu: New, Open, Save, Print')}>File</button>
-        <div className="relative">
-          <button 
-            className="hover:text-blue-200 transition py-0.5 flex items-center gap-0.5" 
-            onClick={(e) => {
-              e.stopPropagation();
-              const rect = e.currentTarget.getBoundingClientRect();
-              setContextMenuPos({ x: rect.left, y: rect.bottom });
-              setShowViewContextMenu(!showViewContextMenu);
-            }}
-          >
-            View <ChevronDown className="w-3 h-3" />
-          </button>
-        </div>
-        <button className="hover:text-blue-200 transition py-0.5" onClick={() => setEditingEnabled(!editingEnabled)}>Edit</button>
-        
-        {/* Layer Menu (Section 3.3.4: Add Vector Layer) */}
-        <div className="relative">
-          <button 
-            className="hover:text-blue-200 transition py-0.5 flex items-center gap-0.5" 
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowLayerMenu(!showLayerMenu);
-            }}
-          >
-            Layer <ChevronDown className="w-3 h-3" />
-          </button>
-          {showLayerMenu && (
-            <div className="absolute left-0 top-full mt-1 bg-[#f4f4f4] text-slate-800 border border-slate-400 shadow-xl rounded-xs py-1 w-44 z-[9000] text-xs">
-              <button 
-                onClick={() => { setShowAddVectorModal(true); setShowLayerMenu(false); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2"
-              >
-                <span className="font-bold text-emerald-600">V+</span>
-                <span>Add Vector Layer</span>
-              </button>
-              <button 
-                onClick={() => { toast('Save Layer As shapefile/DXF'); setShowLayerMenu(false); }}
-                className="w-full text-left px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 text-slate-600"
-              >
-                <span>Save As...</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        <button className="hover:text-blue-200 transition py-0.5" onClick={() => toast('Transaction Menu: Initiate, Load, Finish, Rollback')}>Transaction</button>
-        <button className="hover:text-blue-200 transition py-0.5" onClick={() => setShowLoginModal(true)}>Account</button>
-        <button className="hover:text-blue-200 transition py-0.5" onClick={() => toast('Languages: English, Amharic, Oromo, Tigrinya')}>Language</button>
-        <button className="hover:text-blue-200 transition py-0.5" onClick={() => toast('CRS: EPSG:20137 Adindan / UTM zone 37N')}>Setting</button>
-      </div>
-
+    <div className="recs-desktop-app flex flex-col flex-1 w-full h-full min-h-0 bg-[#ece9d8] text-slate-800 font-sans select-none overflow-hidden">
       {/* VIEW > PANELS / TOOLBARS CONTEXT MENU */}
       {showViewContextMenu && (
         <div 
           className="fixed z-[9000] bg-[#f4f4f4] text-slate-800 border border-slate-400 shadow-2xl rounded-xs py-1 w-52 text-xs font-sans"
-          style={{ top: `${contextMenuPos.y + 2}px`, left: `${contextMenuPos.x}px` }}
+          style={{ top: `${contextMenuPos.y + 2}px`, left: `${Math.min(window.innerWidth - 216, contextMenuPos.x)}px` }}
           onMouseLeave={() => setShowViewContextMenu(false)}
         >
           <div onClick={() => setVisiblePanels({ ...visiblePanels, undoRedo: !visiblePanels.undoRedo })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
@@ -1745,10 +1955,6 @@ export default function RECSPanel() {
           <div onClick={() => setVisiblePanels({ ...visiblePanels, layersPanel: !visiblePanels.layersPanel })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
             <span>Layers Panel</span>
             {visiblePanels.layersPanel && <span className="font-bold text-blue-600">✓</span>}
-          </div>
-          <div onClick={() => setVisiblePanels({ ...visiblePanels, layerOrderPanel: !visiblePanels.layerOrderPanel })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
-            <span>Layer Order Panel</span>
-            {visiblePanels.layerOrderPanel && <span className="font-bold text-blue-600">✓</span>}
           </div>
           <div className="border-t border-slate-300 my-1"></div>
           <div onClick={() => setVisibleToolbars({ ...visibleToolbars, taskToolbar: !visibleToolbars.taskToolbar })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
@@ -1779,7 +1985,7 @@ export default function RECSPanel() {
       )}
 
       {/* 3. TOOLBARS DOCK */}
-      <div className="bg-[#f0f0f0] border-b border-slate-300 p-1 flex flex-wrap items-center gap-1.5 text-slate-700 shadow-xs">
+      <div className="bg-[#f0f0f0] border-b border-slate-300 p-1 flex flex-wrap items-center gap-1.5 text-slate-700 shadow-xs shrink-0">
         
         {/* Task Toolbar */}
         {visibleToolbars.taskToolbar && (
@@ -1912,18 +2118,34 @@ export default function RECSPanel() {
           <button onClick={() => activateDrawTool('draw_building')} className={`p-1 rounded border ${activeTool === 'draw_building' ? 'bg-amber-100 border-amber-400' : 'hover:bg-slate-200 border-transparent'}`} title="Draw building footprint"><Pentagon className="w-4 h-4 text-amber-700" /></button>
           <button onClick={() => window.print()} className="p-1 rounded border border-transparent hover:border-slate-300 hover:bg-slate-200 text-slate-700" title="Print Map"><Printer className="w-4 h-4" /></button>
         </div>
+
+        {/* View Panels & Toolbars Menu */}
+        <div className="ml-auto flex items-center">
+          <button
+            type="button"
+            className="px-2 py-1 bg-white hover:bg-slate-200 rounded border border-slate-300 text-slate-700 font-medium flex items-center gap-1 text-xs shadow-xs"
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              setContextMenuPos({ x: rect.left, y: rect.bottom });
+              setShowViewContextMenu(!showViewContextMenu);
+            }}
+            title="Toggle Panels and Toolbars"
+          >
+            <span>View</span>
+            <ChevronDown className="w-3 h-3" />
+          </button>
+        </div>
       </div>
 
       {/* 4. MAIN CENTRAL GIS WORKSPACE */}
-      <div className="gis-print-workspace flex-1 flex overflow-hidden relative">
+      <div className="gis-print-workspace flex-1 flex min-h-0 overflow-hidden relative">
 
-        {/* --- LEFT DOCK: Layers Panel & Layer Order Panel --- */}
-        {(visiblePanels.layersPanel || visiblePanels.layerOrderPanel) && (
-          <div className="w-56 bg-[#f0f0f0] border-r border-slate-300 flex flex-col shrink-0 text-xs shadow-sm">
-            
-            {/* Layers Panel (Top left) */}
-            {visiblePanels.layersPanel && (
-              <div className="flex-1 border-b border-slate-300 flex flex-col min-h-[180px]">
+        {/* --- LEFT DOCK: Layers Panel --- */}
+        {visiblePanels.layersPanel && (
+          <div className="w-56 bg-[#f0f0f0] border-r border-slate-300 flex flex-col shrink-0 min-h-0 overflow-hidden text-xs shadow-sm">
+            {/* Layers Panel */}
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                 <div className="bg-[#e4e4e4] border-b border-slate-300 px-2 py-1 flex items-center justify-between font-semibold text-slate-700">
                   <div className="flex items-center gap-1.5">
                     <LayersIcon className="w-3.5 h-3.5 text-blue-600" />
@@ -2121,51 +2343,14 @@ export default function RECSPanel() {
                   </div>
                 </div>
               </div>
-            )}
-
-            {/* Layer Order Panel (Bottom left) */}
-            {visiblePanels.layerOrderPanel && (
-              <div className="h-44 flex flex-col bg-white">
-                <div className="bg-[#e4e4e4] border-b border-slate-300 px-2 py-1 flex items-center justify-between font-semibold text-slate-700">
-                  <span>Layer Order Panel</span>
-                  <div className="flex items-center gap-1">
-                    <button className="text-slate-500 hover:text-slate-800 text-[10px]">-</button>
-                    <button onClick={() => setVisiblePanels({ ...visiblePanels, layerOrderPanel: false })} className="text-slate-500 hover:text-red-600 text-[10px]">✕</button>
-                  </div>
-                </div>
-
-                <div className="p-2 space-y-1 overflow-y-auto flex-1 text-[11px]">
-                  {layerOrder.map((layerName) => (
-                    <div key={layerName} className="flex items-center justify-between hover:bg-slate-100 p-0.5 rounded">
-                      <label className="flex items-center gap-1.5 cursor-pointer">
-                        <input type="checkbox" defaultChecked className="rounded-xs" />
-                        <span>{layerName}</span>
-                      </label>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="border-t border-slate-200 p-1.5 bg-[#f9f9f9]">
-                  <label className="flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer font-medium">
-                    <input 
-                      type="checkbox" 
-                      checked={controlRenderOrder} 
-                      onChange={e => setControlRenderOrder(e.target.checked)} 
-                      className="rounded-xs"
-                    />
-                    <span>Control rendering order</span>
-                  </label>
-                </div>
-              </div>
-            )}
           </div>
         )}
 
         {/* --- CENTER MAP CANVAS & TRANSACTIONS DOCK --- */}
-        <div className="gis-print-map-column flex-1 flex flex-col relative overflow-hidden bg-[#e0e5eb]">
+        <div className="gis-print-map-column flex-1 flex flex-col min-w-0 min-h-0 relative overflow-hidden bg-[#e0e5eb]">
           
           {/* Cadastral Map View */}
-          <div className="gis-print-map flex-1 relative z-0">
+          <div className="gis-print-map flex-1 min-h-0 relative z-0">
             {splitMode && (
               <div className="absolute left-1/2 top-3 z-[1000] flex -translate-x-1/2 items-center gap-3 rounded border border-amber-400 bg-white/95 px-3 py-2 text-xs font-medium text-amber-900 shadow">
                 <span>Drag across the selected parcel to draw the split line.</span>
@@ -2201,6 +2386,8 @@ export default function RECSPanel() {
                 onAddVertex={handleAddVertex}
                 onFinishShape={handleFinishShape}
                 onDrawPoint={handleDrawPoint}
+                onMouseMoveDraw={setSketchCursor}
+                onMouseOutDraw={() => setSketchCursor(null)}
                 onSplitDragStart={(point) => {
                   setSplitStartPoint(point);
                   setSplitEndPoint(point);
@@ -2212,7 +2399,7 @@ export default function RECSPanel() {
               {layersVisibility.baseMap && (
                 <TileLayer 
                   url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                  attribution="&copy; OpenStreetMap | RECS Cadastre Engine v1.0.4"
+                  attribution="&copy; OpenStreetMap"
                 />
               )}
 
@@ -2331,45 +2518,178 @@ export default function RECSPanel() {
                 </>
               )}
 
-              {isDrawingTool && sketchPoints.length > 0 && (
-                <>
-                  {sketchPoints.length > 1 && (
-                    <Polyline
-                      positions={sketchPoints.map(point => [point.lat, point.lng])}
-                      pathOptions={{ color: '#dc2626', weight: 3, dashArray: '6, 4' }}
-                    />
-                  )}
-                  {sketchPoints.map((point, idx) => (
-                    <CircleMarker
-                      key={`sketch-${idx}`}
-                      center={[point.lat, point.lng]}
-                      radius={5}
-                      pathOptions={{ color: '#ffffff', fillColor: '#dc2626', fillOpacity: 1, weight: 2 }}
-                    />
-                  ))}
-                </>
-              )}
+              {isDrawingTool && sketchPoints.length > 0 && (() => {
+                const isPolySketch = activeTool === 'draw_polygon' || activeTool === 'draw_building';
+                const baseCoords = sketchPoints.map(point => [point.lat, point.lng]);
+                const effectiveCoords = [...baseCoords];
+                if (draggingSketchMidpoint) {
+                  effectiveCoords.splice(draggingSketchMidpoint.edgeIndex + 1, 0, [
+                    draggingSketchMidpoint.lat,
+                    draggingSketchMidpoint.lng
+                  ]);
+                }
+                const showRubberBand = Boolean(sketchCursor && !draggingSketchMidpoint && activeTool !== 'draw_point');
+                const previewPolyCoords = isPolySketch
+                  ? (showRubberBand && effectiveCoords.length >= 2
+                      ? [...effectiveCoords, [sketchCursor.lat, sketchCursor.lng]]
+                      : (effectiveCoords.length >= 3 ? effectiveCoords : null))
+                  : null;
 
-              {/* Node Tool: drag a selected parcel vertex to update its boundary. */}
-              {activeTool === 'node' && selectedParcelIds.length === 1 && parcels
-                .filter(parcel => parcel.id === selectedParcelIds[0])
-                .flatMap(parcel => parcel.coordinates.map((coordinate, index) => (
-                  <Marker
-                    key={`node-${parcel.id}-${index}`}
-                    position={coordinate}
-                    draggable
-                    eventHandlers={{
-                      drag: event => handleNodeDrag(parcel.id, index, event),
-                      dragend: event => handleNodeDragEnd(parcel.id, index, event)
-                    }}
-                    icon={L.divIcon({
-                      className: 'parcel-node-handle',
-                      html: '<span style="display:block;width:12px;height:12px;background:#4f46e5;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.45)"></span>',
-                      iconSize: [12, 12],
-                      iconAnchor: [6, 6]
+                return (
+                  <>
+                    {previewPolyCoords && (
+                      <Polygon
+                        positions={previewPolyCoords}
+                        interactive={false}
+                        pathOptions={{ color: '#2563eb', weight: 1, fillColor: '#3b82f6', fillOpacity: 0.18 }}
+                      />
+                    )}
+                    {effectiveCoords.length > 1 && (
+                      <Polyline
+                        positions={effectiveCoords}
+                        interactive={false}
+                        pathOptions={{ color: '#dc2626', weight: 3, dashArray: '6, 4' }}
+                      />
+                    )}
+                    {showRubberBand && (
+                      <>
+                        <Polyline
+                          positions={[
+                            effectiveCoords[effectiveCoords.length - 1],
+                            [sketchCursor.lat, sketchCursor.lng]
+                          ]}
+                          interactive={false}
+                          pathOptions={{ color: '#2563eb', weight: 2.5, dashArray: '5, 5' }}
+                        />
+                        {isPolySketch && effectiveCoords.length >= 2 && (
+                          <Polyline
+                            positions={[
+                              [sketchCursor.lat, sketchCursor.lng],
+                              effectiveCoords[0]
+                            ]}
+                            interactive={false}
+                            pathOptions={{ color: '#2563eb', weight: 2, dashArray: '4, 6', opacity: 0.75 }}
+                          />
+                        )}
+                      </>
+                    )}
+                    {sketchPoints.map((point, idx) => (
+                      <Marker
+                        key={`sketch-node-${idx}`}
+                        position={[point.lat, point.lng]}
+                        draggable
+                        eventHandlers={{
+                          click: (event) => {
+                            L.DomEvent.stopPropagation(event.originalEvent);
+                            if (idx === 0 && isPolySketch && sketchPoints.length >= 3) {
+                              handleFinishShape();
+                            }
+                          },
+                          drag: (event) => handleSketchVertexDrag(idx, event),
+                          dragend: (event) => handleSketchVertexDrag(idx, event)
+                        }}
+                        icon={L.divIcon({
+                          className: 'parcel-sketch-node',
+                          html: idx === 0 && isPolySketch && sketchPoints.length >= 3
+                            ? '<span title="Click to close parcel or drag to move" style="display:block;width:14px;height:14px;background:#16a34a;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.5)"></span>'
+                            : '<span style="display:block;width:12px;height:12px;background:#dc2626;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.45)"></span>',
+                          iconSize: idx === 0 && isPolySketch && sketchPoints.length >= 3 ? [14, 14] : [12, 12],
+                          iconAnchor: idx === 0 && isPolySketch && sketchPoints.length >= 3 ? [7, 7] : [6, 6]
+                        })}
+                      />
+                    ))}
+                    {sketchPoints.length >= 2 && sketchPoints.slice(0, -1).map((point, idx) => {
+                      const next = sketchPoints[idx + 1];
+                      const midpoint = [(point.lat + next.lat) / 2, (point.lng + next.lng) / 2];
+                      return (
+                        <Marker
+                          key={`sketch-mid-${idx}`}
+                          position={midpoint}
+                          draggable
+                          eventHandlers={{
+                            click: (event) => L.DomEvent.stopPropagation(event.originalEvent),
+                            dragstart: () => handleSketchMidpointDragStart(idx, midpoint),
+                            drag: (event) => handleSketchMidpointDrag(idx, event),
+                            dragend: (event) => handleSketchMidpointDragEnd(idx, event)
+                          }}
+                          icon={L.divIcon({
+                            className: 'parcel-sketch-midpoint',
+                            html: '<span title="Drag to stretch line" style="display:flex;align-items:center;justify-content:center;width:11px;height:11px;background:#ffffff;color:#dc2626;border:1.5px solid #dc2626;border-radius:3px;font-size:9px;font-weight:700;line-height:1;box-shadow:0 1px 2px rgba(0,0,0,.35)">+</span>',
+                            iconSize: [11, 11],
+                            iconAnchor: [5.5, 5.5]
+                          })}
+                        />
+                      );
                     })}
-                  />
-                )))}
+                  </>
+                );
+              })()}
+
+              {/* Node Tool: drag corners or line midpoints to stretch and correct parcel boundaries. */}
+              {activeTool === 'node' && selectedParcelIds.length === 1 && parcels
+                .filter(parcel => parcel.id === selectedParcelIds[0] && (parcel.coordinates || []).length >= 3)
+                .flatMap(parcel => {
+                  const isStretchingThisParcel = draggingMidpoint && draggingMidpoint.parcelId === parcel.id;
+                  const stretchedCoords = isStretchingThisParcel
+                    ? (() => {
+                        const copy = [...parcel.coordinates];
+                        copy.splice(draggingMidpoint.edgeIndex + 1, 0, [draggingMidpoint.lat, draggingMidpoint.lng]);
+                        return copy;
+                      })()
+                    : null;
+
+                  return [
+                    stretchedCoords && (
+                      <Polygon
+                        key={`stretch-preview-${parcel.id}`}
+                        positions={stretchedCoords}
+                        interactive={false}
+                        pathOptions={{ color: '#4f46e5', weight: 2.5, dashArray: '5, 5', fillColor: '#6366f1', fillOpacity: 0.22 }}
+                      />
+                    ),
+                    ...parcel.coordinates.map((coordinate, index) => (
+                      <Marker
+                        key={`node-${parcel.id}-${index}`}
+                        position={coordinate}
+                        draggable
+                        eventHandlers={{
+                          click: event => L.DomEvent.stopPropagation(event.originalEvent),
+                          drag: event => handleNodeDrag(parcel.id, index, event),
+                          dragend: event => handleNodeDragEnd(parcel.id, index, event)
+                        }}
+                        icon={L.divIcon({
+                          className: 'parcel-node-handle',
+                          html: '<span title="Drag corner to stretch boundary" style="display:block;width:13px;height:13px;background:#4f46e5;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.5)"></span>',
+                          iconSize: [13, 13],
+                          iconAnchor: [6.5, 6.5]
+                        })}
+                      />
+                    )),
+                    ...parcel.coordinates.map((coordinate, index) => {
+                      const nextCoord = parcel.coordinates[(index + 1) % parcel.coordinates.length];
+                      const midpoint = [(coordinate[0] + nextCoord[0]) / 2, (coordinate[1] + nextCoord[1]) / 2];
+                      return (
+                        <Marker
+                          key={`midpoint-${parcel.id}-${index}`}
+                          position={midpoint}
+                          draggable
+                          eventHandlers={{
+                            click: event => L.DomEvent.stopPropagation(event.originalEvent),
+                            dragstart: () => handleMidpointDragStart(parcel.id, index, midpoint),
+                            drag: event => handleMidpointDrag(parcel.id, index, event),
+                            dragend: event => handleMidpointDragEnd(parcel.id, index, event)
+                          }}
+                          icon={L.divIcon({
+                            className: 'parcel-midpoint-handle',
+                            html: '<span title="Drag to stretch boundary line" style="display:flex;align-items:center;justify-content:center;width:12px;height:12px;background:#ffffff;color:#4f46e5;border:1.5px solid #4f46e5;border-radius:3px;font-size:10px;font-weight:700;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.4)">+</span>',
+                            iconSize: [12, 12],
+                            iconAnchor: [6, 6]
+                          })}
+                        />
+                      );
+                    })
+                  ];
+                })}
 
               {/* Imported Survey Points (Screenshot 5: media_1791218539117.png) */}
               {importedSurveyLayers.map(sLayer => sLayer.visible && sLayer.points.map(pt => (
@@ -2437,6 +2757,109 @@ export default function RECSPanel() {
                 />
               ))}
             </MapContainer>
+
+            {((isDrawingTool && activeTool !== 'draw_point') || identifyModalParcel) && (() => {
+              const isDrawingDialog = isDrawingTool && activeTool !== 'draw_point';
+              if (isDrawingDialog) {
+                const targetParcel = findTaskParcel();
+                const baseCoords = sketchPoints.map(pt => [pt.lat, pt.lng]);
+                if (draggingSketchMidpoint) {
+                  baseCoords.splice(draggingSketchMidpoint.edgeIndex + 1, 0, [
+                    draggingSketchMidpoint.lat,
+                    draggingSketchMidpoint.lng
+                  ]);
+                }
+                const cursorCoord = sketchCursor && !draggingSketchMidpoint
+                  ? [sketchCursor.lat, sketchCursor.lng]
+                  : null;
+                const stretchLen = cursorCoord && baseCoords.length >= 1
+                  ? segmentDistanceM(baseCoords[baseCoords.length - 1], cursorCoord)
+                  : 0;
+
+                return (
+                  <ParcelInfoDialog
+                    mode="drawing"
+                    activeTool={activeTool}
+                    parcel={targetParcel}
+                    coords={baseCoords}
+                    cursorCoord={cursorCoord}
+                    stretchSegmentLengthM={stretchLen}
+                    computeMetrics={computeParcelMetrics}
+                    onDeleteVertex={handleDeleteSketchPoint}
+                    onUndoSketchPoint={() => setSketchPoints(prev => prev.slice(0, -1))}
+                    onClearSketch={() => {
+                      setSketchPoints([]);
+                      setSketchCursor(null);
+                      setDraggingSketchMidpoint(null);
+                    }}
+                    onFinishDrawing={handleFinishShape}
+                    onClose={() => {
+                      setSketchPoints([]);
+                      setSketchCursor(null);
+                      setDraggingSketchMidpoint(null);
+                      setActiveTool('pan');
+                    }}
+                  />
+                );
+              }
+
+              const liveParcel = parcels.find(p => p.id === identifyModalParcel.id) || identifyModalParcel;
+              const liveCoords = [...(liveParcel.coordinates || [])];
+              if (draggingMidpoint && draggingMidpoint.parcelId === liveParcel.id) {
+                liveCoords.splice(draggingMidpoint.edgeIndex + 1, 0, [
+                  draggingMidpoint.lat,
+                  draggingMidpoint.lng
+                ]);
+              }
+              const isBoundaryEditing = editingEnabled && activeTool === 'node' && selectedParcelIds.includes(liveParcel.id);
+
+              return (
+                <ParcelInfoDialog
+                  mode="parcel"
+                  activeTool={activeTool}
+                  parcel={liveParcel}
+                  editFormData={editFormData || {
+                    id: liveParcel.id,
+                    parcelCode: liveParcel.parcelCode,
+                    owner: liveParcel.owner,
+                    landUse: liveParcel.landUse,
+                    areaSqm: liveParcel.areaSqm,
+                    status: liveParcel.status
+                  }}
+                  onChangeFormData={setEditFormData}
+                  coords={liveCoords}
+                  isBoundaryEditing={isBoundaryEditing}
+                  canUndo={historyIndex > 0}
+                  canRedo={historyIndex < history.length - 1}
+                  computeMetrics={computeParcelMetrics}
+                  onToggleBoundaryEditing={() => {
+                    if (isBoundaryEditing) {
+                      setActiveTool('pan');
+                    } else {
+                      setSelectedParcelIds([liveParcel.id]);
+                      setEditingEnabled(true);
+                      setActiveTool('node');
+                    }
+                  }}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  onZoomToParcel={() => {
+                    if (liveCoords.length >= 2) {
+                      setMapAction({ type: 'ZOOM_TO_PARCEL', coords: liveCoords });
+                    }
+                  }}
+                  onDeleteVertex={(vertexIndex) => handleDeleteParcelVertex(liveParcel.id, vertexIndex)}
+                  onUpdateVertexCoord={(vertexIndex, lat, lng) => handleUpdateParcelVertexCoord(liveParcel.id, vertexIndex, lat, lng)}
+                  onSaveParcel={handleSaveParcelAttributes}
+                  onClose={() => {
+                    setIdentifyModalParcel(null);
+                    setIsEditingParcel(false);
+                    setEditFormData(null);
+                    if (activeTool === 'node') setActiveTool('pan');
+                  }}
+                />
+              );
+            })()}
           </div>
 
           {/* --- TRANSACTIONS PANEL (Bottom dock matching Screenshot 1 & 2) --- */}
@@ -2451,19 +2874,19 @@ export default function RECSPanel() {
               </div>
 
               {/* Filter controls */}
-              <div className="p-1.5 bg-[#f8f8f8] border-b border-slate-300 flex items-center gap-3">
+              <div className="p-1.5 bg-[#f8f8f8] border-b border-slate-300 flex flex-wrap items-center gap-2">
                 <span className="font-medium text-slate-700">Filter</span>
                 <input 
                   type="text" 
                   value={txnFilterText}
                   onChange={e => setTxnFilterText(e.target.value)}
                   placeholder="Filter transactions"
-                  className="w-72 bg-white border border-slate-300 px-2 py-0.5 rounded-none text-xs outline-none focus:border-blue-500"
+                  className="recs-txn-filter-input w-72 bg-white border border-slate-300 px-2 py-0.5 rounded-none text-xs outline-none focus:border-blue-500"
                 />
                 <select 
                   value={txnFilterStatus}
                   onChange={e => setTxnFilterStatus(e.target.value)}
-                  className="bg-white border border-slate-300 px-2 py-0.5 rounded-none text-xs outline-none"
+                  className="recs-txn-filter-select bg-white border border-slate-300 px-2 py-0.5 rounded-none text-xs outline-none"
                 >
                   <option value="...all...">...all...</option>
                   <option value="CREATED">CREATED</option>
@@ -2559,7 +2982,7 @@ export default function RECSPanel() {
 
         {/* --- RIGHT DOCK: Topology Checker Panel --- */}
         {visiblePanels.topologyChecker && (
-          <div className="w-64 bg-[#f0f0f0] border-l border-slate-300 flex flex-col shrink-0 text-xs shadow-sm">
+          <div className="w-64 bg-[#f0f0f0] border-l border-slate-300 flex flex-col shrink-0 min-h-0 overflow-hidden text-xs shadow-sm">
             <div className="bg-[#e4e4e4] border-b border-slate-300 px-2 py-1 flex items-center justify-between font-semibold text-slate-700">
               <span>Topology Checker</span>
               <div className="flex items-center gap-1">
@@ -2623,9 +3046,8 @@ export default function RECSPanel() {
       </div>
 
       {/* 5. STATUS BAR */}
-      <div className="bg-[#f0f0f0] border-t border-slate-300 px-3 py-1 flex items-center justify-between text-xs text-slate-700 select-none">
+      <div className="bg-[#f0f0f0] border-t border-slate-300 px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 select-none shrink-0">
         <div className="flex items-center gap-4">
-          <span className="font-semibold text-slate-600">Version-1.0.4</span>
           <div className="flex items-center gap-1 border border-slate-300 px-2 py-0.5 bg-white text-slate-800">
             <span>Welcome:</span>
             <span className="font-medium text-blue-800">{currentUser.username}</span>
@@ -2683,14 +3105,7 @@ export default function RECSPanel() {
           </div>
 
           <div 
-            onClick={async () => { 
-              const docs = await loadTxnDocuments(txnContextMenu.txn.applicationId);
-              if (docs.length > 0) {
-                openDocumentView(docs[0].id);
-              } else if (txnContextMenu.txn.applicationId) {
-                toast.info('No documents attached to this transaction yet');
-              }
-            }}
+            onClick={() => openTransactionDocumentsModal(txnContextMenu.txn)}
             className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer"
           >
             <Eye className="w-3.5 h-3.5 text-blue-600" />
@@ -2869,59 +3284,7 @@ export default function RECSPanel() {
         }}
       />
 
-      {/* --- IDENTIFY ATTRIBUTE POPUP --- */}
-      {identifyModalParcel && (
-        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border-2 border-[#1e3a5f] rounded-xs shadow-2xl w-96 text-xs text-slate-800">
-            <div className="bg-[#1b365d] text-white px-3 py-1.5 flex items-center justify-between font-semibold">
-              <span className="flex items-center gap-1.5"><Info className="w-4 h-4 text-blue-300" /> {isEditingParcel ? 'Edit Parcel Attributes' : 'Parcel Attributes'}</span>
-              <button onClick={() => { setIdentifyModalParcel(null); setIsEditingParcel(false); setEditFormData(null); }} className="text-white hover:text-red-400">✕</button>
-            </div>
-            <div className="p-4 space-y-3">
-              {isEditingParcel && editFormData ? (
-                <>
-                  <div className="flex justify-between border-b pb-1"><span className="text-slate-500">Parcel Code:</span><input type="text" value={editFormData.parcelCode} onChange={e => setEditFormData({...editFormData, parcelCode: e.target.value})} className="w-full p-1 border border-slate-300 rounded bg-white text-xs font-mono text-blue-900 font-semibold focus:outline-none focus:border-blue-500" /></div>
-                  <div className="flex justify-between border-b pb-1"><span className="text-slate-500">Registered Holder:</span><input type="text" value={editFormData.owner} onChange={e => setEditFormData({...editFormData, owner: e.target.value})} className="w-full p-1 border border-slate-300 rounded bg-white text-xs focus:outline-none focus:border-blue-500" /></div>
-                  <div className="flex justify-between border-b pb-1"><span className="text-slate-500">Land Use Category:</span><input type="text" value={editFormData.landUse} onChange={e => setEditFormData({...editFormData, landUse: e.target.value})} className="w-full p-1 border border-slate-300 rounded bg-white text-xs focus:outline-none focus:border-blue-500" /></div>
-                  <div className="flex justify-between border-b pb-1"><span className="text-slate-500">Cadastral Area (m²):</span><input type="number" value={editFormData.areaSqm} onChange={e => setEditFormData({...editFormData, areaSqm: e.target.value})} className="w-full p-1 border border-slate-300 rounded bg-white text-xs font-semibold focus:outline-none focus:border-blue-500" /></div>
-                  <div className="flex justify-between border-b pb-1"><span className="text-slate-500">Status:</span><select value={editFormData.status} onChange={e => setEditFormData({...editFormData, status: e.target.value})} className="w-full p-1 border border-slate-300 rounded bg-white text-xs focus:outline-none focus:border-blue-500"><option value="ACTIVE">Active</option><option value="PENDING">Pending</option><option value="CLOSED">Closed</option><option value="DISPUTED">Disputed</option></select></div>
-                </>
-              ) : (
-                <>
-                  <div className="flex justify-between border-b pb-1"><span className="text-slate-500">Parcel Code:</span> <span className="font-mono font-bold text-blue-800">{identifyModalParcel.parcelCode}</span></div>
-                  <div className="flex justify-between border-b pb-1"><span className="text-slate-500">Registered Holder:</span> <span className="font-medium">{identifyModalParcel.owner}</span></div>
-                  <div className="flex justify-between border-b pb-1"><span className="text-slate-500">Land Use Category:</span> <span>{identifyModalParcel.landUse}</span></div>
-                  <div className="flex justify-between border-b pb-1"><span className="text-slate-500">Cadastral Area:</span> <span className="font-semibold">{identifyModalParcel.areaSqm} m²</span></div>
-                  <div className="flex justify-between border-b pb-1"><span className="text-slate-500">CRS:</span> <span className="font-mono">EPSG:20137 (UTM 37N)</span></div>
-                  <div className="flex justify-between border-b pb-1"><span className="text-slate-500">Status:</span> <span className="text-emerald-700 font-bold">{identifyModalParcel.status}</span></div>
-                </>
-              )}
-            </div>
-            <div className="bg-[#f0f0f0] border-t px-3 py-2 flex justify-end gap-2">
-              {isEditingParcel ? (
-                <>
-                  <button onClick={handleCancelParcelEdit} className="bg-slate-200 px-3 py-1 rounded hover:bg-slate-300 text-xs">Cancel</button>
-                  <button onClick={handleSaveParcelAttributes} className="bg-[#0078d7] text-white px-3 py-1 rounded hover:bg-[#0063b1] text-xs">Save Changes</button>
-                </>
-              ) : (
-                <>
-                  <button
-                    onClick={() => {
-                      setSelectedParcelIds([identifyModalParcel.id]);
-                      setIdentifyModalParcel(null);
-                      toast.success(`Parcel ${identifyModalParcel.parcelCode} selected for spatial operations`);
-                    }}
-                    className="bg-[#0078d7] text-white px-3 py-1 rounded hover:bg-[#0063b1] text-xs"
-                  >
-                    Select for Edit
-                  </button>
-                  <button onClick={() => setIdentifyModalParcel(null)} className="bg-slate-200 px-3 py-1 rounded hover:bg-slate-300 text-xs">Close</button>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+
 
       {/* --- ATTRIBUTES TABLE POPUP --- */}
       {showAttributeTable && (
@@ -2976,6 +3339,239 @@ export default function RECSPanel() {
           </div>
         </div>
       )}
+
+      {/* --- TRANSACTION DOCUMENTS VIEWER MODAL --- */}
+      {viewDocsModal && (() => {
+        const token = localStorage.getItem('crprs_token') || '';
+        const doDocs = viewDocsModal.documents.filter((d) => d.uploaderRole === 'DO');
+        const displayedDocs = viewDocsModal.uploaderFilter === 'DO'
+          ? doDocs
+          : viewDocsModal.documents;
+        const activeDoc = viewDocsModal.selectedDoc && displayedDocs.some((d) => d.id === viewDocsModal.selectedDoc.id)
+          ? viewDocsModal.selectedDoc
+          : (displayedDocs[0] || null);
+        const isImage = activeDoc && (
+          (activeDoc.mimeType || '').toLowerCase().startsWith('image/')
+          || /\.(jpg|jpeg|png|gif|webp|bmp|svg)$/i.test(activeDoc.fileName || '')
+        );
+
+        return (
+          <div
+            className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setViewDocsModal(null)}
+          >
+            <div
+              className="bg-white border-2 border-[#1e3a5f] rounded-xs shadow-2xl w-full max-w-5xl h-[84vh] flex flex-col text-xs text-slate-800 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="bg-[#1b365d] text-white px-3 py-2 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <FileText className="w-4 h-4 text-blue-300 shrink-0" />
+                  <span className="font-semibold truncate">
+                    Uploaded Documents — {viewDocsModal.txn.transactionNumber}
+                    {viewDocsModal.txn.applicationNumber ? ` (${viewDocsModal.txn.applicationNumber})` : ''}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewDocsModal(null)}
+                  className="text-white hover:text-red-300 font-bold shrink-0"
+                  title="Close"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Filter & Summary Bar */}
+              <div className="bg-[#f0f0f0] border-b border-slate-300 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setViewDocsModal((prev) => ({
+                      ...prev,
+                      uploaderFilter: 'ALL',
+                      selectedDoc: prev.documents[0] || null
+                    }))}
+                    className={`px-2.5 py-1 rounded-xs border text-[11px] font-semibold ${
+                      viewDocsModal.uploaderFilter === 'ALL'
+                        ? 'bg-[#0078d7] text-white border-[#0063b1]'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    All Documents ({viewDocsModal.documents.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewDocsModal((prev) => ({
+                      ...prev,
+                      uploaderFilter: 'DO',
+                      selectedDoc: doDocs[0] || null
+                    }))}
+                    className={`px-2.5 py-1 rounded-xs border text-[11px] font-semibold ${
+                      viewDocsModal.uploaderFilter === 'DO'
+                        ? 'bg-[#0078d7] text-white border-[#0063b1]'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    Uploaded by DO ({doDocs.length})
+                  </button>
+                </div>
+                <span className="text-[11px] text-slate-600">
+                  Select any document on the left to preview or download
+                </span>
+              </div>
+
+              {/* Body */}
+              {viewDocsModal.loading ? (
+                <div className="flex-1 flex items-center justify-center text-slate-500 text-sm">
+                  Loading uploaded documents...
+                </div>
+              ) : displayedDocs.length === 0 ? (
+                <div className="flex-1 flex flex-col items-center justify-center text-slate-500 p-6 text-center gap-2">
+                  <FileText className="w-8 h-8 text-slate-300" />
+                  <p className="text-sm font-medium text-slate-600">
+                    {viewDocsModal.uploaderFilter === 'DO'
+                      ? 'No documents uploaded by DO for this transaction yet.'
+                      : 'No documents attached to this transaction yet.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="flex-1 min-h-0 flex overflow-hidden">
+                  {/* Document List */}
+                  <div className="w-80 border-r border-slate-300 bg-[#f8f8f8] overflow-y-auto shrink-0 divide-y divide-slate-200">
+                    {displayedDocs.map((doc, idx) => {
+                      const isSelected = activeDoc?.id === doc.id;
+                      return (
+                        <div
+                          key={doc.id}
+                          onClick={() => setViewDocsModal((prev) => ({ ...prev, selectedDoc: doc }))}
+                          className={`p-2.5 cursor-pointer transition ${
+                            isSelected ? 'bg-blue-50 border-l-4 border-l-[#0078d7]' : 'hover:bg-white'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-semibold text-slate-800 leading-snug">
+                              {idx + 1}. {doc.documentType}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-semibold shrink-0">
+                              {doc.category}
+                            </span>
+                          </div>
+                          <div className="mt-1 text-[11px] text-slate-600 truncate" title={doc.fileName}>
+                            {doc.fileName}
+                          </div>
+                          {doc.referenceNumber && (
+                            <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                              Ref: {doc.referenceNumber}
+                            </div>
+                          )}
+                          <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                            <span className="truncate">
+                              {doc.uploaderName || 'Officer'}
+                              {doc.uploaderRole ? ` (${doc.uploaderRole})` : ''}
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); openDocumentView(doc.id); }}
+                                className="px-1.5 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700"
+                                title="Open in New Tab"
+                              >
+                                Open
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); downloadDocument(doc.id); }}
+                                className="px-1.5 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700"
+                                title="Download Document"
+                              >
+                                Save
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Preview Pane */}
+                  <div className="flex-1 min-w-0 flex flex-col bg-slate-100 overflow-hidden">
+                    {activeDoc && (
+                      <>
+                        <div className="bg-white border-b border-slate-300 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-800 truncate">
+                              {activeDoc.documentType} — {activeDoc.fileName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-2">
+                              {activeDoc.referenceNumber && <span className="font-mono">Ref: {activeDoc.referenceNumber}</span>}
+                              {activeDoc.uploaderName && (
+                                <span>
+                                  Uploaded by: <strong>{activeDoc.uploaderName}</strong>
+                                  {activeDoc.uploaderRole ? ` (${activeDoc.uploaderRole})` : ''}
+                                </span>
+                              )}
+                              {activeDoc.createdAt && (
+                                <span>{new Date(activeDoc.createdAt).toLocaleString()}</span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openDocumentView(activeDoc.id)}
+                              className="px-2.5 py-1 bg-[#0078d7] hover:bg-[#0063b1] text-white rounded-xs flex items-center gap-1 text-[11px] font-semibold"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" /> Open Tab
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => downloadDocument(activeDoc.id)}
+                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xs flex items-center gap-1 text-[11px] font-semibold"
+                            >
+                              <Download className="w-3.5 h-3.5" /> Download
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex-1 min-h-0 p-3 flex items-center justify-center overflow-auto bg-slate-200/70">
+                          {isImage ? (
+                            <img
+                              src={`/api/documents/${activeDoc.id}/view?token=${token}`}
+                              alt={activeDoc.fileName}
+                              className="max-h-full max-w-full object-contain bg-white rounded-xs shadow"
+                            />
+                          ) : (
+                            <iframe
+                              src={`/api/documents/${activeDoc.id}/preview?token=${token}`}
+                              title={activeDoc.fileName}
+                              className="w-full h-full border border-slate-300 bg-white rounded-xs shadow"
+                            />
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Footer */}
+              <div className="bg-[#f0f0f0] border-t border-slate-300 px-3 py-2 flex justify-between items-center text-[11px] text-slate-600 shrink-0">
+                <span>
+                  Total: {viewDocsModal.documents.length} | Uploaded by DO: {doDocs.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setViewDocsModal(null)}
+                  className="bg-[#0078d7] hover:bg-[#0063b1] text-white px-4 py-1 rounded-xs font-semibold"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
