@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { X, HelpCircle, Settings as SettingsIcon, Globe, Shield } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { createGisTranslator } from '../../i18n/translations.gis';
 
 export default function RECSLoginModal({ isOpen, onClose, onLoginSuccess, currentUser }) {
+  const { t: translate, language } = useLanguage();
+  const t = createGisTranslator(language, translate);
   const [username, setUsername] = useState(currentUser?.username || 'hwgo go1');
   const [password, setPassword] = useState('******');
   const [showSettings, setShowSettings] = useState(false);
@@ -16,10 +20,10 @@ export default function RECSLoginModal({ isOpen, onClose, onLoginSuccess, curren
   const handleLogin = (e) => {
     e.preventDefault();
     if (!username.trim()) {
-      toast.error('Please enter username');
+      toast.error(t('gis.Please enter username'));
       return;
     }
-    toast.success(`RECS v1.0.4 Authenticated: ${username}`);
+    toast.success(t('gis.RECS v1.0.4 Authenticated: {username}', { username }));
     onLoginSuccess({
       username: username.trim(),
       role: 'GO',
@@ -38,14 +42,14 @@ export default function RECSLoginModal({ isOpen, onClose, onLoginSuccess, curren
           <div className="flex items-center gap-1.5">
             {/* Blue diamond icon */}
             <span className="text-[#0066cc] font-bold text-sm">◆</span>
-            <span>Login</span>
+            <span>{t('gis.Login')}</span>
           </div>
           <div className="flex items-center gap-2">
             <button 
               type="button" 
-              onClick={() => toast('RECS v1.0.4 Help: Enter credentials to access Cadastre GIS tools', { icon: 'ℹ️' })}
+              onClick={() => toast(t('gis.RECS v1.0.4 Help: Enter credentials to access Cadastre GIS tools'), { icon: 'ℹ️' })}
               className="text-slate-500 hover:text-slate-800"
-              title="Help"
+              title={t('gis.Help')}
             >
               <HelpCircle className="w-3.5 h-3.5" />
             </button>
@@ -53,7 +57,7 @@ export default function RECSLoginModal({ isOpen, onClose, onLoginSuccess, curren
               type="button" 
               onClick={onClose}
               className="text-slate-500 hover:text-red-600 font-bold"
-              title="Close"
+              title={t('gis.Close')}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -68,13 +72,13 @@ export default function RECSLoginModal({ isOpen, onClose, onLoginSuccess, curren
               onClick={() => { setShowSettings(!showSettings); setShowLanguage(false); }}
               className="hover:text-blue-200 transition px-1 py-0.5"
             >
-              Setting
+              {t('gis.Setting')}
             </button>
             {showSettings && (
               <div className="absolute left-0 top-full mt-1 w-64 bg-white text-slate-800 shadow-xl border border-slate-300 rounded p-3 z-50 text-xs">
-                <div className="font-bold text-[#1b365d] border-b pb-1 mb-2">RECS System Settings</div>
+                <div className="font-bold text-[#1b365d] border-b pb-1 mb-2">{t('gis.RECS System Settings')}</div>
                 <div className="mb-2">
-                  <label className="block text-[11px] text-slate-500 mb-0.5">Coordinate System (CRS):</label>
+                  <label className="block text-[11px] text-slate-500 mb-0.5">{t('gis.Coordinate System (CRS):')}</label>
                   <select 
                     value={crsSetting} 
                     onChange={e => setCrsSetting(e.target.value)} 
@@ -86,7 +90,7 @@ export default function RECSLoginModal({ isOpen, onClose, onLoginSuccess, curren
                   </select>
                 </div>
                 <div className="mb-2">
-                  <label className="block text-[11px] text-slate-500 mb-0.5">PostGIS Server Host:</label>
+                  <label className="block text-[11px] text-slate-500 mb-0.5">{t('gis.PostGIS Server Host:')}</label>
                   <input 
                     type="text" 
                     value={dbHost} 
@@ -96,10 +100,10 @@ export default function RECSLoginModal({ isOpen, onClose, onLoginSuccess, curren
                 </div>
                 <button 
                   type="button" 
-                  onClick={() => { setShowSettings(false); toast.success('Settings saved'); }}
+                  onClick={() => { setShowSettings(false); toast.success(t('gis.Settings saved')); }}
                   className="w-full bg-[#0078d7] text-white py-1 rounded text-xs hover:bg-[#005a9e]"
                 >
-                  Apply & Close
+                  {t('gis.Apply & Close')}
                 </button>
               </div>
             )}
@@ -111,19 +115,24 @@ export default function RECSLoginModal({ isOpen, onClose, onLoginSuccess, curren
               onClick={() => { setShowLanguage(!showLanguage); setShowSettings(false); }}
               className="hover:text-blue-200 transition px-1 py-0.5"
             >
-              Language
+              {t('gis.Language')}
             </button>
             {showLanguage && (
               <div className="absolute left-0 top-full mt-1 w-44 bg-white text-slate-800 shadow-xl border border-slate-300 rounded py-1 z-50 text-xs">
-                {['English', 'አማርኛ (Amharic)', 'Afaan Oromoo', 'ትግርኛ (Tigrinya)'].map(lang => (
+                {[
+                  { value: 'English', label: t('gis.English') },
+                  { value: 'አማርኛ (Amharic)', label: t('gis.አማርኛ (Amharic)') },
+                  { value: 'Afaan Oromoo', label: 'Afaan Oromoo' },
+                  { value: 'ትግርኛ (Tigrinya)', label: 'ትግርኛ (Tigrinya)' }
+                ].map(lang => (
                   <button 
-                    key={lang} 
+                    key={lang.value}
                     type="button"
-                    onClick={() => { setSelectedLang(lang); setShowLanguage(false); toast.success(`Language set to ${lang}`); }}
-                    className={`w-full text-left px-3 py-1.5 hover:bg-blue-50 flex items-center justify-between ${selectedLang === lang ? 'font-bold text-blue-700 bg-blue-50/50' : ''}`}
+                    onClick={() => { setSelectedLang(lang.value); setShowLanguage(false); toast.success(t('gis.Language set to {language}', { language: lang.label })); }}
+                    className={`w-full text-left px-3 py-1.5 hover:bg-blue-50 flex items-center justify-between ${selectedLang === lang.value ? 'font-bold text-blue-700 bg-blue-50/50' : ''}`}
                   >
-                    <span>{lang}</span>
-                    {selectedLang === lang && <span>✓</span>}
+                    <span>{lang.label}</span>
+                    {selectedLang === lang.value && <span>✓</span>}
                   </button>
                 ))}
               </div>
@@ -143,12 +152,12 @@ export default function RECSLoginModal({ isOpen, onClose, onLoginSuccess, curren
           {/* Right: Form inputs */}
           <div className="w-2/3 pl-6 flex flex-col justify-center">
             <h2 className="text-sm font-medium text-[#2d72b5] mb-4">
-              Please Enter Username and Password
+              {t('gis.Please Enter Username and Password')}
             </h2>
 
             <div className="space-y-3 text-xs">
               <div className="flex items-center gap-2">
-                <label className="w-20 text-slate-700 font-medium shrink-0">User Name</label>
+                <label className="w-20 text-slate-700 font-medium shrink-0">{t('gis.User Name')}</label>
                 <input 
                   type="text" 
                   value={username}
@@ -159,11 +168,11 @@ export default function RECSLoginModal({ isOpen, onClose, onLoginSuccess, curren
               </div>
 
               <div className="flex items-center gap-2">
-                <label className="w-20 text-slate-700 font-medium shrink-0">Password</label>
+                <label className="w-20 text-slate-700 font-medium shrink-0">{t('gis.Password')}</label>
                 <input 
                   type="password" 
                   value={password}
-                  placeholder="Password"
+                  placeholder={t('gis.Password')}
                   onChange={(e) => setPassword(e.target.value)}
                   className="flex-1 border border-slate-300 outline-none px-2 py-1 text-xs rounded-none bg-white focus:border-[#0078d7] focus:ring-1 focus:ring-[#0078d7]"
                 />
@@ -175,14 +184,14 @@ export default function RECSLoginModal({ isOpen, onClose, onLoginSuccess, curren
                   type="submit"
                   className="bg-[#0078d7] hover:bg-[#0063b1] text-white text-xs font-medium px-5 py-1.5 rounded-none shadow-sm transition active:scale-95"
                 >
-                  Log In
+                  {t('gis.Log In')}
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
                   className="bg-[#e1e1e1] hover:bg-[#d0d0d0] text-slate-800 border border-slate-300 text-xs font-medium px-5 py-1.5 rounded-none shadow-sm transition active:scale-95"
                 >
-                  Cancel
+                  {t('gis.Cancel')}
                 </button>
               </div>
             </div>
@@ -191,7 +200,7 @@ export default function RECSLoginModal({ isOpen, onClose, onLoginSuccess, curren
 
         {/* Footer: INSA 2018 */}
         <div className="bg-[#f0f0f0] border-t border-slate-300 px-4 py-2 flex justify-end items-center text-[11px] text-slate-600">
-          <span>Information Network Security Agency &copy; 2018</span>
+          <span>{t('gis.Information Network Security Agency © 2018')}</span>
         </div>
       </div>
     </div>

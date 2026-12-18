@@ -17,6 +17,8 @@ import {
 import toast from 'react-hot-toast';
 import client from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { createGisTranslator } from '../../i18n/translations.gis';
 import RECSLoginModal from './RECSLoginModal';
 import AddVectorLayerModal, { SAMPLE_SURVEY_DATASETS } from './AddVectorLayerModal';
 import ParcelInfoDialog from './ParcelInfoDialog';
@@ -746,6 +748,8 @@ const INITIAL_TRANSACTIONS = [
 
 export default function RECSPanel() {
   const { user: authUser } = useAuth();
+  const { t: translate, language } = useLanguage();
+  const t = createGisTranslator(language, translate);
   
   // Modals state
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -919,7 +923,7 @@ export default function RECSPanel() {
     } else {
       setTransactions([]);
       setSelectedTxnId('');
-      toast.error('Could not load GO transactions');
+      toast.error(t('gis.Could not load GO transactions'));
     }
 
     if (prcRes.status === 'fulfilled' && Array.isArray(prcRes.value.data)) {
@@ -937,7 +941,7 @@ export default function RECSPanel() {
       const reason = prcRes.status === 'rejected'
         ? prcRes.reason?.response?.data?.message || prcRes.reason?.message
         : 'The server returned an unexpected parcel response';
-      toast.error(`Could not load Kombolcha parcels: ${reason}`);
+      toast.error(t('gis.Could not load Kombolcha parcels: {reason}', { reason }));
     }
 
     if (bldgRes.status === 'fulfilled' && Array.isArray(bldgRes.value.data)) {
@@ -966,9 +970,9 @@ export default function RECSPanel() {
       setHistoryIndex(prev);
       setParcels(previousParcels);
       setBorderPoints(borderPointsFromParcels(previousParcels));
-      toast.success('Spatial Edit Undone');
+      toast.success(t('gis.Spatial Edit Undone'));
     } else {
-      toast('No more actions to undo', { icon: 'ℹ️' });
+      toast(t('gis.No more actions to undo'), { icon: 'ℹ️' });
     }
   };
 
@@ -979,9 +983,9 @@ export default function RECSPanel() {
       setHistoryIndex(next);
       setParcels(nextParcels);
       setBorderPoints(borderPointsFromParcels(nextParcels));
-      toast.success('Spatial Edit Redone');
+      toast.success(t('gis.Spatial Edit Redone'));
     } else {
-      toast('No more actions to redo', { icon: 'ℹ️' });
+      toast(t('gis.No more actions to redo'), { icon: 'ℹ️' });
     }
   };
 
@@ -992,24 +996,24 @@ export default function RECSPanel() {
       setSplitParcelId(null);
       setSplitStartPoint(null);
       setSplitEndPoint(null);
-      toast('Split mode cancelled');
+      toast(t('gis.Split mode cancelled'));
       return;
     }
     if (!editingEnabled) {
-      toast.error('Enable Editing mode first (Pencil Icon)');
+      toast.error(t('gis.Enable Editing mode first (Pencil Icon)'));
       return;
     }
     if (selectedParcelIds.length !== 1) {
-      toast.error('Please select exactly 1 parcel to split using Select Tool!');
+      toast.error(t('gis.Please select exactly 1 parcel to split using Select Tool!'));
       return;
     }
     const target = parcels.find(p => p.id === selectedParcelIds[0]);
     if (!target) {
-      toast.error('The selected parcel is no longer available');
+      toast.error(t('gis.The selected parcel is no longer available'));
       return;
     }
     if ((target.coordinates || []).length < 3) {
-      toast.error('The selected parcel has no polygon to split');
+      toast.error(t('gis.The selected parcel has no polygon to split'));
       return;
     }
 
@@ -1017,7 +1021,7 @@ export default function RECSPanel() {
     setSplitMode(true);
     setSplitStartPoint(null);
     setSplitEndPoint(null);
-    toast.success('Split mode: Drag a line across the selected parcel');
+    toast.success(t('gis.Split mode: Drag a line across the selected parcel'));
   };
 
   const handleSplitComplete = async (start, end) => {
@@ -1025,7 +1029,7 @@ export default function RECSPanel() {
     if (!target) {
       setSplitMode(false);
       setSplitParcelId(null);
-      toast.error('The selected parcel is no longer available');
+      toast.error(t('gis.The selected parcel is no longer available'));
       return;
     }
 
@@ -1033,7 +1037,7 @@ export default function RECSPanel() {
     if (!halves) {
       setSplitStartPoint(null);
       setSplitEndPoint(null);
-      toast.error('The split line must cross the parcel boundary twice. Drag across the parcel and try again.');
+      toast.error(t('gis.The split line must cross the parcel boundary twice. Drag across the parcel and try again.'));
       return;
     }
 
@@ -1044,7 +1048,7 @@ export default function RECSPanel() {
       || loadedTxnData.taskParcel?.id !== target.id
       || selectedTxn.parcelId !== target.id
     ) {
-      toast.error('Load the transaction for this parcel before splitting it');
+      toast.error(t('gis.Load the transaction for this parcel before splitting it'));
       return;
     }
 
@@ -1094,31 +1098,34 @@ export default function RECSPanel() {
       setIdentifyModalParcel(null);
       setIsEditingParcel(false);
       setEditFormData(null);
-      toast.success(`Split saved: ${savedSubParcels[0].parcelCode} and ${savedSubParcels[1].parcelCode}`);
+      toast.success(t('gis.Split saved: {first} and {second}', {
+        first: savedSubParcels[0].parcelCode,
+        second: savedSubParcels[1].parcelCode
+      }));
     } catch (err) {
-      toast.error(err.response?.data?.message || err.message || 'Could not save parcel split');
+      toast.error(err.response?.data?.message || err.message || t('gis.Could not save parcel split'));
     }
   };
 
   // Spatial merge parcels tool
   const handleMergeParcels = async () => {
     if (!editingEnabled) {
-      toast.error('Enable Editing mode first (Pencil Icon)');
+      toast.error(t('gis.Enable Editing mode first (Pencil Icon)'));
       return;
     }
     if (selectedParcelIds.length < 2) {
-      toast.error(`Select 2 or more parcels to merge (${selectedParcelIds.length} selected).`);
+      toast.error(t('gis.Select 2 or more parcels to merge ({count} selected).', { count: selectedParcelIds.length }));
       return;
     }
 
     const targets = parcels.filter(p => selectedParcelIds.includes(p.id));
     if (targets.length < 2) {
-      toast.error('The selected parcels are no longer available. Select them again to merge.');
+      toast.error(t('gis.The selected parcels are no longer available. Select them again to merge.'));
       return;
     }
     const mergedCoordinates = mergeParcelBoundaries(targets);
     if (!mergedCoordinates) {
-      toast.error('Could not merge these parcel boundaries. Select adjacent parcels that share an edge.');
+      toast.error(t('gis.Could not merge these parcel boundaries. Select adjacent parcels that share an edge.'));
       return;
     }
 
@@ -1158,29 +1165,29 @@ export default function RECSPanel() {
           ? { ...current, taskParcel: merged, mergeParcelsSaved: true }
           : current);
       }
-      toast.success(`Merge saved: New Parcel ${merged.parcelCode}`);
+      toast.success(t('gis.Merge saved: New Parcel {parcelCode}', { parcelCode: merged.parcelCode }));
     } catch (err) {
-      toast.error(err.response?.data?.message || err.message || 'Could not save parcel merge');
+      toast.error(err.response?.data?.message || err.message || t('gis.Could not save parcel merge'));
     }
   };
 
   // Node tool
   const handleNodeTool = () => {
     if (!editingEnabled) {
-      toast.error('Enable Editing mode first');
+      toast.error(t('gis.Enable Editing mode first'));
       return;
     }
     if (selectedParcelIds.length !== 1) {
-      toast.error('Select exactly one parcel before using the Node Tool');
+      toast.error(t('gis.Select exactly one parcel before using the Node Tool'));
       return;
     }
     const target = parcels.find(parcel => parcel.id === selectedParcelIds[0]);
     if (!target || (target.coordinates || []).length < 3) {
-      toast.error('The selected parcel has no editable boundary');
+      toast.error(t('gis.The selected parcel has no editable boundary'));
       return;
     }
     setActiveTool('node');
-    toast.success('Node Tool Active: Drag vertices to reshape parcel boundaries');
+    toast.success(t('gis.Node Tool Active: Drag vertices to reshape parcel boundaries'));
   };
 
   const updateNodeVertex = (parcelId, vertexIndex, event, commitToHistory) => {
@@ -1250,7 +1257,7 @@ export default function RECSPanel() {
   const handleDeleteParcelVertex = (parcelId, vertexIndex) => {
     const target = parcelsRef.current.find(parcel => parcel.id === parcelId);
     if (!target || (target.coordinates || []).length <= 3) {
-      toast.error('A parcel polygon needs at least 3 vertices');
+      toast.error(t('gis.A parcel polygon needs at least 3 vertices'));
       return;
     }
     const nextCoords = target.coordinates.filter((_, idx) => idx !== vertexIndex);
@@ -1321,7 +1328,9 @@ export default function RECSPanel() {
 
     setTopologyErrors(errors);
     setTopologyChecked(true);
-    toast.success(`Topology check complete: ${errors.filter(e => !e.id.startsWith('clean')).length} errors found.`);
+    toast.success(t('gis.Topology check complete: {count} errors found.', {
+      count: errors.filter(e => !e.id.startsWith('clean')).length
+    }));
   };
 
   const isDrawingTool = activeTool === 'draw_polygon' || activeTool === 'draw_building' || activeTool === 'draw_line' || activeTool === 'draw_point';
@@ -1337,13 +1346,13 @@ export default function RECSPanel() {
     setIsEditingParcel(false);
     setEditFormData(null);
     if (tool === 'draw_polygon') {
-      toast.success('Draw parcel: click vertices, double-click or right-click to close');
+      toast.success(t('gis.Draw parcel: click vertices, double-click or right-click to close'));
     } else if (tool === 'draw_building') {
-      toast.success('Draw building footprint: click vertices, double-click or right-click to close');
+      toast.success(t('gis.Draw building footprint: click vertices, double-click or right-click to close'));
     } else if (tool === 'draw_line') {
-      toast.success('Draw boundary: click vertices, double-click to finish');
+      toast.success(t('gis.Draw boundary: click vertices, double-click to finish'));
     } else {
-      toast.success('Draw border point: click the map');
+      toast.success(t('gis.Draw border point: click the map'));
     }
   };
 
@@ -1362,11 +1371,11 @@ export default function RECSPanel() {
 
   const persistParcelGeometry = async (parcel) => {
     if (!parcel?.id || String(parcel.id).startsWith('prc-') || String(parcel.id).startsWith('mrg-')) {
-      toast.error('This demo parcel is not in the database. Load a first-registration transaction first.');
+      toast.error(t('gis.This demo parcel is not in the database. Load a first-registration transaction first.'));
       return false;
     }
     if (!parcel.coordinates || parcel.coordinates.length < 3) {
-      toast.error('Parcel has no closed polygon to save');
+      toast.error(t('gis.Parcel has no closed polygon to save'));
       return false;
     }
     const wkt = latLngsToWkt(parcel.coordinates);
@@ -1417,7 +1426,10 @@ export default function RECSPanel() {
     setSketchPoints([]);
     setSketchCursor(null);
     setDraggingSketchMidpoint(null);
-    toast.success(`Parcel ${target.parcelCode} boundary captured (${area} m²). Drag corners or line midpoints to adjust, then save.`);
+    toast.success(t('gis.Parcel {parcelCode} boundary captured ({area} m²). Drag corners or line midpoints to adjust, then save.', {
+      parcelCode: target.parcelCode,
+      area
+    }));
   };
 
   const handleAddVertex = (point) => {
@@ -1433,7 +1445,7 @@ export default function RECSPanel() {
   const handleFinishShape = () => {
     if (activeTool === 'draw_polygon') {
       if (sketchPoints.length < 3) {
-        toast.error('Need at least 3 vertices to close a parcel polygon');
+        toast.error(t('gis.Need at least 3 vertices to close a parcel polygon'));
         return;
       }
 
@@ -1445,18 +1457,18 @@ export default function RECSPanel() {
     }
     if (activeTool === 'draw_building' || activeTool === 'draw_polygon') {
       if (sketchPoints.length < 3) {
-        toast.error('Need at least 3 vertices to close a building footprint');
+        toast.error(t('gis.Need at least 3 vertices to close a building footprint'));
         return;
       }
 
       const transaction = transactions.find(txn => txn.id === selectedTxnId);
       const target = findTaskParcel();
       if (!transaction || loadedTxnData?.transactionId !== transaction.id || !target) {
-        toast.error('Load a CREATE_BUILDING transaction before drawing a building');
+        toast.error(t('gis.Load a CREATE_BUILDING transaction before drawing a building'));
         return;
       }
       if (transaction.transactionType !== 'CREATE_BUILDING') {
-        toast.error('The loaded transaction must be CREATE_BUILDING');
+        toast.error(t('gis.The loaded transaction must be CREATE_BUILDING'));
         return;
       }
 
@@ -1472,17 +1484,19 @@ export default function RECSPanel() {
         coordinates
       }]);
       setSketchPoints([]);
-      toast.success(`Building ${buildingNumber} completed. Right-click the transaction and select Save Transaction Layer.`);
+      toast.success(t('gis.Building {buildingCode} completed. Right-click the transaction and select Save Transaction Layer.', {
+        buildingCode: buildingNumber
+      }));
       return;
     }
     if (activeTool === 'draw_line') {
       if (sketchPoints.length < 2) {
-        toast.error('Need at least 2 points for a boundary line');
+        toast.error(t('gis.Need at least 2 points for a boundary line'));
         return;
       }
       const target = findTaskParcel();
       if (!target) {
-        toast.error('Load a transaction parcel before drawing a boundary line');
+        toast.error(t('gis.Load a transaction parcel before drawing a boundary line'));
         setSketchPoints([]);
         return;
       }
@@ -1494,8 +1508,8 @@ export default function RECSPanel() {
         parcel_id: target.id,
         line_number: `L${Date.now().toString().slice(-4)}`,
         length_m: Number(lengthM.toFixed(2))
-      }).then(() => toast.success('Boundary line saved')).catch((err) => {
-        toast.error(err.response?.data?.message || 'Could not save boundary line');
+      }).then(() => toast.success(t('gis.Boundary line saved'))).catch((err) => {
+        toast.error(err.response?.data?.message || t('gis.Could not save boundary line'));
       });
       setSketchPoints([]);
     }
@@ -1504,7 +1518,7 @@ export default function RECSPanel() {
   const handleDrawPoint = (point) => {
     const target = findTaskParcel();
     if (!target) {
-      toast.error('Load a transaction parcel before adding a border point');
+      toast.error(t('gis.Load a transaction parcel before adding a border point'));
       return;
     }
     const newPoint = {
@@ -1517,8 +1531,8 @@ export default function RECSPanel() {
       parcel_id: target.id,
       point_number: newPoint.name,
       geometry_wkt: `POINT(${point.lng} ${point.lat})`
-    }).then(() => toast.success(`Border point ${newPoint.name} saved`)).catch((err) => {
-      toast.error(err.response?.data?.message || 'Could not save border point');
+    }).then(() => toast.success(t('gis.Border point {pointCode} saved', { pointCode: newPoint.name }))).catch((err) => {
+      toast.error(err.response?.data?.message || t('gis.Could not save border point'));
     });
   };
 
@@ -1592,14 +1606,14 @@ export default function RECSPanel() {
           area_sqm: Number(nextArea).toFixed(2),
           geometry_wkt: latLngsToWkt(updatedParcel.coordinates)
         });
-        toast.success(`Parcel ${updatedParcel.parcelCode} boundary & attributes saved`);
+        toast.success(t('gis.Parcel {parcelCode} boundary & attributes saved', { parcelCode: updatedParcel.parcelCode }));
         return;
       } catch (err) {
-        toast.error(err.response?.data?.message || 'Saved locally, but server update failed');
+        toast.error(err.response?.data?.message || t('gis.Saved locally, but server update failed'));
         return;
       }
     }
-    toast.success(`Parcel ${updatedParcel.parcelCode} information & boundary updated`);
+    toast.success(t('gis.Parcel {parcelCode} information & boundary updated', { parcelCode: updatedParcel.parcelCode }));
   };
 
 
@@ -1630,7 +1644,7 @@ export default function RECSPanel() {
         ? { ...t, status: response.data?.status || 'INITIATED' }
         : t));
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Could not initiate transaction');
+      toast.error(err.response?.data?.message || t('gis.Could not initiate transaction'));
       return;
     }
     
@@ -1645,13 +1659,13 @@ export default function RECSPanel() {
   // --- 3.3.2 Loading a Transaction in RECS ---
   const executeLoadTransaction = async (txn) => {
     if (txn.status === 'CREATED') {
-      toast.error('Initiate this transaction before loading it');
+      toast.error(t('gis.Initiate this transaction before loading it'));
       setTxnContextMenu(null);
       return;
     }
 
     if (!['INITIATED', 'IN_PROCESS'].includes(txn.status)) {
-      toast.error(`Cannot load transaction in ${txn.status} status`);
+      toast.error(t('gis.Cannot load transaction in {status} status', { status: txn.status }));
       setTxnContextMenu(null);
       return;
     }
@@ -1674,7 +1688,9 @@ export default function RECSPanel() {
           ? { ...cachedParcel, ...mapApiParcel(transactionDetails), owner: cachedParcel?.owner || 'Unregistered' }
           : cachedParcel;
       if (!targetParcel) {
-        toast.error(`Parcel ${transactionDetails.parcel_code || txn.parcel || txn.parcelId || ''} is not available in Kombolcha parcel data. Refresh parcels and try again.`);
+        toast.error(t('gis.Parcel {parcelCode} is not available in Kombolcha parcel data. Refresh parcels and try again.', {
+          parcelCode: transactionDetails.parcel_code || txn.parcel || txn.parcelId || ''
+        }));
         setTxnContextMenu(null);
         return;
       }
@@ -1700,15 +1716,20 @@ export default function RECSPanel() {
       setSelectedParcelIds([targetParcel.id]);
       if ((targetParcel.coordinates || []).length >= 3) {
         setMapAction({ type: 'ZOOM_TO_PARCEL', coords: targetParcel.coordinates });
-        toast.success(`Transaction ${txn.transactionNumber} loaded (${targetParcel.parcelCode})`);
+        toast.success(t('gis.Transaction {number} loaded ({parcelCode})', {
+          number: txn.transactionNumber,
+          parcelCode: targetParcel.parcelCode
+        }));
       } else {
         setMapAction({ type: 'ZOOM_FULL' });
         setEditingEnabled(true);
         setActiveTool('draw_polygon');
-        toast.success(`New registration parcel ${targetParcel.parcelCode} has no map yet. Draw the polygon, then Save.`);
+        toast.success(t('gis.New registration parcel {parcelCode} has no map yet. Draw the polygon, then Save.', {
+          parcelCode: targetParcel.parcelCode
+        }));
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Could not load transaction');
+      toast.error(err.response?.data?.message || t('gis.Could not load transaction'));
       setTxnContextMenu(null);
       return;
     }
@@ -1719,7 +1740,7 @@ export default function RECSPanel() {
   const executeRemoveTransactionLayer = () => {
     setLoadedTxnData(null);
     setSelectedParcelIds([]);
-    toast('Transaction working layer removed from Layer Panel and Map Canvas', { icon: '🗑️' });
+    toast(t('gis.Transaction working layer removed from Layer Panel and Map Canvas'), { icon: '🗑️' });
     setTxnContextMenu(null);
     setLayerContextMenu(null);
   };
@@ -1728,7 +1749,7 @@ export default function RECSPanel() {
   const handleTxnAction = async (actionType) => {
     const selectedTxn = transactions.find(t => t.id === selectedTxnId);
     if (!selectedTxn) {
-      toast.error('Select a transaction row first!');
+      toast.error(t('gis.Select a transaction row first!'));
       return;
     }
 
@@ -1740,11 +1761,11 @@ export default function RECSPanel() {
       executeRemoveTransactionLayer();
     } else if (actionType === 'SAVE' || actionType === 'FINISH') {
       if (actionType === 'FINISH' && selectedTxn.status !== 'IN_PROCESS') {
-        toast.error('Initiate and load this transaction before finishing it');
+        toast.error(t('gis.Initiate and load this transaction before finishing it'));
         return;
       }
       if (actionType === 'FINISH' && loadedTxnData?.transactionId !== selectedTxn.id) {
-        toast.error('Load this transaction before finishing it');
+        toast.error(t('gis.Load this transaction before finishing it'));
         return;
       }
       const target = findTaskParcel();
@@ -1756,7 +1777,7 @@ export default function RECSPanel() {
         );
         if (actionType === 'SAVE' || !splitAlreadySaved) {
           if (!target) {
-            toast.error('Select and load a transaction parcel before saving');
+            toast.error(t('gis.Select and load a transaction parcel before saving'));
             return;
           }
           const saved = await persistParcelGeometry(target);
@@ -1766,34 +1787,34 @@ export default function RECSPanel() {
           const response = await client.post(`/transactions/${selectedTxn.id}/finish`);
           const status = response.data?.status || 'READY_FOR_APPROVAL';
           setTransactions(prev => prev.map(t => t.id === selectedTxn.id ? { ...t, status } : t));
-          toast.success(`Transaction ${selectedTxn.transactionNumber} finished`);
+          toast.success(t('gis.Transaction {number} finished', { number: selectedTxn.transactionNumber }));
         } else {
-          toast.success(`Parcel ${target.parcelCode} geometry saved`);
+          toast.success(t('gis.Parcel {parcelCode} geometry saved', { parcelCode: target.parcelCode }));
         }
       } catch (err) {
         console.error(`Transaction ${actionType.toLowerCase()} error:`, err);
-        toast.error(err.response?.data?.message || `Could not ${actionType.toLowerCase()} transaction`);
+        toast.error(err.response?.data?.message || t('gis.Could not {action} transaction', { action: actionType.toLowerCase() }));
       }
     } else if (actionType === 'ACCEPT') {
       try {
         await client.post(`/transactions/${selectedTxn.id}/approve`);
       } catch (e) {}
       setTransactions(transactions.map(t => t.id === selectedTxn.id ? { ...t, status: 'APPROVED' } : t));
-      toast.success(`Transaction ${selectedTxn.transactionNumber} accepted & approved`);
+      toast.success(t('gis.Transaction {number} accepted & approved', { number: selectedTxn.transactionNumber }));
     } else if (actionType === 'REJECT') {
       try {
         await client.post(`/transactions/${selectedTxn.id}/reject`, { reason: 'Spatial boundary error' });
       } catch (e) {}
       setTransactions(transactions.map(t => t.id === selectedTxn.id ? { ...t, status: 'REJECTED' } : t));
-      toast.error(`Transaction ${selectedTxn.transactionNumber} rejected`);
+      toast.error(t('gis.Transaction {number} rejected', { number: selectedTxn.transactionNumber }));
     } else if (actionType === 'CANCEL') {
       try {
         await client.post(`/transactions/${selectedTxn.id}/cancel`, { reason: 'Cancelled by officer' });
       } catch (e) {}
       setTransactions(transactions.map(t => t.id === selectedTxn.id ? { ...t, status: 'CANCELED' } : t));
-      toast('Transaction cancelled', { icon: '⚠️' });
+      toast(t('gis.Transaction cancelled'), { icon: '⚠️' });
     } else if (actionType === 'ROLLBACK') {
-      toast.success(`Rolled back spatial data for ${selectedTxn.transactionNumber}`);
+      toast.success(t('gis.Rolled back spatial data for {number}', { number: selectedTxn.transactionNumber }));
     }
   };
 
@@ -1831,7 +1852,7 @@ export default function RECSPanel() {
 
     if (!txnId && !applicationId) {
       setTxnDocuments([]);
-      toast.error('No application linked to this transaction');
+      toast.error(t('gis.No application linked to this transaction'));
       return [];
     }
 
@@ -1872,7 +1893,7 @@ export default function RECSPanel() {
     } catch (err) {
       console.error('Load transaction documents error:', err);
       setTxnDocuments([]);
-      toast.error('Failed to load documents for this transaction');
+      toast.error(t('gis.Failed to load documents for this transaction'));
       return [];
     }
   };
@@ -1941,44 +1962,44 @@ export default function RECSPanel() {
           onMouseLeave={() => setShowViewContextMenu(false)}
         >
           <div onClick={() => setVisiblePanels({ ...visiblePanels, undoRedo: !visiblePanels.undoRedo })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
-            <span>Undo/Redo Panel</span>
+            <span>{t('gis.Undo/Redo Panel')}</span>
             {visiblePanels.undoRedo && <span className="font-bold text-blue-600">✓</span>}
           </div>
           <div onClick={() => setVisiblePanels({ ...visiblePanels, transactions: !visiblePanels.transactions })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
-            <span>Transactions Panel</span>
+            <span>{t('gis.Transactions Panel')}</span>
             {visiblePanels.transactions && <span className="font-bold text-blue-600">✓</span>}
           </div>
           <div onClick={() => setVisiblePanels({ ...visiblePanels, topologyChecker: !visiblePanels.topologyChecker })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
-            <span>Topology Checker</span>
+            <span>{t('gis.Topology Checker')}</span>
             {visiblePanels.topologyChecker && <span className="font-bold text-blue-600">✓</span>}
           </div>
           <div onClick={() => setVisiblePanels({ ...visiblePanels, layersPanel: !visiblePanels.layersPanel })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
-            <span>Layers Panel</span>
+            <span>{t('gis.Layers Panel')}</span>
             {visiblePanels.layersPanel && <span className="font-bold text-blue-600">✓</span>}
           </div>
           <div className="border-t border-slate-300 my-1"></div>
           <div onClick={() => setVisibleToolbars({ ...visibleToolbars, taskToolbar: !visibleToolbars.taskToolbar })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
-            <span>Task Toolbar</span>
+            <span>{t('gis.Task Toolbar')}</span>
             {visibleToolbars.taskToolbar && <span className="font-bold text-blue-600">✓</span>}
           </div>
           <div onClick={() => setVisibleToolbars({ ...visibleToolbars, digitizing: !visibleToolbars.digitizing })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
-            <span>Digitizing</span>
+            <span>{t('gis.Digitizing')}</span>
             {visibleToolbars.digitizing && <span className="font-bold text-blue-600">✓</span>}
           </div>
           <div onClick={() => setVisibleToolbars({ ...visibleToolbars, navigation: !visibleToolbars.navigation })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
-            <span>Navigation</span>
+            <span>{t('gis.Navigation')}</span>
             {visibleToolbars.navigation && <span className="font-bold text-blue-600">✓</span>}
           </div>
           <div onClick={() => setVisibleToolbars({ ...visibleToolbars, attribute: !visibleToolbars.attribute })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
-            <span>Attribute</span>
+            <span>{t('gis.Attribute')}</span>
             {visibleToolbars.attribute && <span className="font-bold text-blue-600">✓</span>}
           </div>
           <div onClick={() => setVisibleToolbars({ ...visibleToolbars, transaction: !visibleToolbars.transaction })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
-            <span>Transaction</span>
+            <span>{t('gis.Transaction')}</span>
             {visibleToolbars.transaction && <span className="font-bold text-blue-600">✓</span>}
           </div>
           <div onClick={() => setVisibleToolbars({ ...visibleToolbars, drawPolygon: !visibleToolbars.drawPolygon })} className="px-3 py-1 hover:bg-[#3399ff] hover:text-white flex items-center justify-between cursor-pointer">
-            <span>Draw Polygon</span>
+            <span>{t('gis.Draw Polygon')}</span>
             {visibleToolbars.drawPolygon && <span className="font-bold text-blue-600">✓</span>}
           </div>
         </div>
@@ -1993,7 +2014,7 @@ export default function RECSPanel() {
             <button 
               onClick={() => handleTxnAction('SAVE')}
               className="p-1 hover:bg-slate-200 active:bg-slate-300 rounded border border-transparent hover:border-slate-300"
-              title="Save task"
+              title={t('gis.Save task')}
             >
               <Save className="w-4 h-4 text-blue-600" />
             </button>
@@ -2014,23 +2035,23 @@ export default function RECSPanel() {
                 setEditingEnabled(!editingEnabled);
               }}
               className={`p-1 rounded border ${editingEnabled ? 'bg-amber-100 border-amber-400 text-amber-800' : 'hover:bg-slate-200 border-transparent hover:border-slate-300'}`}
-              title="Toggle Editing"
+              title={t('gis.Toggle Editing')}
             >
               <Edit3 className="w-4 h-4" />
             </button>
-            <button onClick={handleUndo} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300" title="Undo Edit">
+            <button onClick={handleUndo} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300" title={t('gis.Undo Edit')}>
               <Undo2 className="w-4 h-4 text-slate-600" />
             </button>
-            <button onClick={handleRedo} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300" title="Redo Edit">
+            <button onClick={handleRedo} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300" title={t('gis.Redo Edit')}>
               <Redo2 className="w-4 h-4 text-slate-600" />
             </button>
-            <button onClick={handleSplitParcel} className={`p-1 rounded border text-amber-700 ${splitMode ? 'bg-amber-100 border-amber-400' : 'hover:bg-slate-200 border-transparent hover:border-slate-300'}`} title={splitMode ? 'Cancel parcel split' : 'Split features'}>
+            <button onClick={handleSplitParcel} className={`p-1 rounded border text-amber-700 ${splitMode ? 'bg-amber-100 border-amber-400' : 'hover:bg-slate-200 border-transparent hover:border-slate-300'}`} title={t(splitMode ? 'gis.Cancel parcel split' : 'gis.Split features')}>
               <Scissors className="w-4 h-4" />
             </button>
-            <button onClick={handleMergeParcels} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-emerald-700" title="Merge features">
+            <button onClick={handleMergeParcels} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-emerald-700" title={t('gis.Merge features')}>
               <Combine className="w-4 h-4" />
             </button>
-            <button onClick={handleNodeTool} className={`p-1 rounded border ${activeTool === 'node' ? 'bg-indigo-100 border-indigo-400' : 'hover:bg-slate-200 border-transparent hover:border-slate-300'}`} title="Node Tool">
+            <button onClick={handleNodeTool} className={`p-1 rounded border ${activeTool === 'node' ? 'bg-indigo-100 border-indigo-400' : 'hover:bg-slate-200 border-transparent hover:border-slate-300'}`} title={t('gis.Node Tool')}>
               <Crosshair className="w-4 h-4 text-indigo-600" />
             </button>
           </div>
@@ -2039,30 +2060,30 @@ export default function RECSPanel() {
         {/* Navigation Toolbar */}
         {visibleToolbars.navigation && (
           <div className="flex items-center gap-0.5 border-r border-slate-300 pr-1.5 mr-0.5">
-            <button onClick={() => setActiveTool('pan')} className={`p-1 rounded border ${activeTool === 'pan' ? 'bg-blue-100 border-blue-400 text-blue-700' : 'hover:bg-slate-200 border-transparent'}`} title="Pan Map"><Hand className="w-4 h-4" /></button>
+            <button onClick={() => setActiveTool('pan')} className={`p-1 rounded border ${activeTool === 'pan' ? 'bg-blue-100 border-blue-400 text-blue-700' : 'hover:bg-slate-200 border-transparent'}`} title={t('gis.Pan Map')}><Hand className="w-4 h-4" /></button>
             <button onClick={() => {
               if (selectedParcelIds.length > 0) {
                 const target = parcels.find(p => p.id === selectedParcelIds[0]);
                 if (target) setMapAction({ type: 'ZOOM_TO_PARCEL', coords: target.coordinates });
               }
-            }} className="p-1 hover:bg-slate-200 rounded border border-transparent" title="Pan to Selected"><Target className="w-4 h-4 text-slate-700" /></button>
-            <button onClick={() => setMapAction({ type: 'ZOOM_IN' })} className="p-1 hover:bg-slate-200 rounded border border-transparent" title="Zoom In"><ZoomIn className="w-4 h-4 text-slate-700" /></button>
-            <button onClick={() => setMapAction({ type: 'ZOOM_OUT' })} className="p-1 hover:bg-slate-200 rounded border border-transparent" title="Zoom Out"><ZoomOut className="w-4 h-4 text-slate-700" /></button>
-            <button onClick={() => setMapAction({ type: 'ZOOM_1_1' })} className="p-1 hover:bg-slate-200 rounded border border-transparent" title="Zoom Actual Size (1:1)"><Search className="w-4 h-4 text-slate-700" /></button>
-            <button onClick={() => setMapAction({ type: 'ZOOM_FULL' })} className="p-1 hover:bg-slate-200 rounded border border-transparent" title="Zoom Full"><Maximize className="w-4 h-4 text-slate-700" /></button>
-            <button onClick={() => loadBackendData()} className="p-1 hover:bg-slate-200 rounded border border-transparent" title="Refresh"><RotateCw className="w-4 h-4 text-slate-700" /></button>
+            }} className="p-1 hover:bg-slate-200 rounded border border-transparent" title={t('gis.Pan to Selected')}><Target className="w-4 h-4 text-slate-700" /></button>
+            <button onClick={() => setMapAction({ type: 'ZOOM_IN' })} className="p-1 hover:bg-slate-200 rounded border border-transparent" title={t('gis.Zoom In')}><ZoomIn className="w-4 h-4 text-slate-700" /></button>
+            <button onClick={() => setMapAction({ type: 'ZOOM_OUT' })} className="p-1 hover:bg-slate-200 rounded border border-transparent" title={t('gis.Zoom Out')}><ZoomOut className="w-4 h-4 text-slate-700" /></button>
+            <button onClick={() => setMapAction({ type: 'ZOOM_1_1' })} className="p-1 hover:bg-slate-200 rounded border border-transparent" title={t('gis.Zoom Actual Size (1:1)')}><Search className="w-4 h-4 text-slate-700" /></button>
+            <button onClick={() => setMapAction({ type: 'ZOOM_FULL' })} className="p-1 hover:bg-slate-200 rounded border border-transparent" title={t('gis.Zoom Full')}><Maximize className="w-4 h-4 text-slate-700" /></button>
+            <button onClick={() => loadBackendData()} className="p-1 hover:bg-slate-200 rounded border border-transparent" title={t('gis.Refresh')}><RotateCw className="w-4 h-4 text-slate-700" /></button>
           </div>
         )}
 
         {/* Attribute Toolbar */}
         {visibleToolbars.attribute && (
           <div className="flex items-center gap-0.5 border-r border-slate-300 pr-1.5 mr-0.5">
-            <button onClick={() => setActiveTool('identify')} className={`p-1 rounded border ${activeTool === 'identify' ? 'bg-blue-100 border-blue-400 text-blue-700' : 'hover:bg-slate-200 border-transparent'}`} title="Identify features"><Info className="w-4 h-4 text-[#0066cc]" /></button>
-            <button onClick={() => setActiveTool('select')} className={`p-1 rounded border ${activeTool === 'select' ? 'bg-amber-100 border-amber-400 text-amber-800' : 'hover:bg-slate-200 border-transparent'}`} title="Select features; click parcels to add or remove them from the selection"><MousePointer className="w-4 h-4 text-slate-700" /></button>
-            <button onClick={() => { setSelectedParcelIds([]); toast('Features Deselected'); }} className="p-1 hover:bg-slate-200 rounded border border-transparent" title="Deselect"><Slash className="w-4 h-4 text-red-600" /></button>
-            <button onClick={() => setShowAttributeTable(true)} className="p-1 hover:bg-slate-200 rounded border border-transparent" title="Open Attributes Table"><Table className="w-4 h-4 text-emerald-700" /></button>
-            <button onClick={() => setActiveTool('measure_line')} className={`p-1 rounded border ${activeTool === 'measure_line' ? 'bg-indigo-100 border-indigo-400 text-indigo-700' : 'hover:bg-slate-200 border-transparent'}`} title="Measure Line"><Ruler className="w-4 h-4 text-indigo-700" /></button>
-            <button onClick={() => setActiveTool('measure_area')} className={`p-1 rounded border ${activeTool === 'measure_area' ? 'bg-indigo-100 border-indigo-400 text-indigo-700' : 'hover:bg-slate-200 border-transparent'}`} title="Measure Area"><BoxSelect className="w-4 h-4 text-indigo-700" /></button>
+            <button onClick={() => setActiveTool('identify')} className={`p-1 rounded border ${activeTool === 'identify' ? 'bg-blue-100 border-blue-400 text-blue-700' : 'hover:bg-slate-200 border-transparent'}`} title={t('gis.Identify features')}><Info className="w-4 h-4 text-[#0066cc]" /></button>
+            <button onClick={() => setActiveTool('select')} className={`p-1 rounded border ${activeTool === 'select' ? 'bg-amber-100 border-amber-400 text-amber-800' : 'hover:bg-slate-200 border-transparent'}`} title={t('gis.Select features; click parcels to add or remove them from the selection')}><MousePointer className="w-4 h-4 text-slate-700" /></button>
+            <button onClick={() => { setSelectedParcelIds([]); toast(t('gis.Features Deselected')); }} className="p-1 hover:bg-slate-200 rounded border border-transparent" title={t('gis.Deselect')}><Slash className="w-4 h-4 text-red-600" /></button>
+            <button onClick={() => setShowAttributeTable(true)} className="p-1 hover:bg-slate-200 rounded border border-transparent" title={t('gis.Open Attributes Table')}><Table className="w-4 h-4 text-emerald-700" /></button>
+            <button onClick={() => setActiveTool('measure_line')} className={`p-1 rounded border ${activeTool === 'measure_line' ? 'bg-indigo-100 border-indigo-400 text-indigo-700' : 'hover:bg-slate-200 border-transparent'}`} title={t('gis.Measure Line')}><Ruler className="w-4 h-4 text-indigo-700" /></button>
+            <button onClick={() => setActiveTool('measure_area')} className={`p-1 rounded border ${activeTool === 'measure_area' ? 'bg-indigo-100 border-indigo-400 text-indigo-700' : 'hover:bg-slate-200 border-transparent'}`} title={t('gis.Measure Area')}><BoxSelect className="w-4 h-4 text-indigo-700" /></button>
           </div>
         )}
 
@@ -2073,7 +2094,7 @@ export default function RECSPanel() {
             <button 
               onClick={() => handleTxnAction('INITIATE')} 
               className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-emerald-700 flex items-center"
-              title="Initiate Transaction (Allows to initiate a task)"
+              title={t('gis.Initiate Transaction (Allows to initiate a task)')}
             >
               <FilePlus className="w-4 h-4" />
             </button>
@@ -2081,7 +2102,7 @@ export default function RECSPanel() {
             <button 
               onClick={() => handleTxnAction('LOAD')} 
               className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-blue-700"
-              title="Load Transaction Layer (Allows to load created transaction working data)"
+              title={t('gis.Load Transaction Layer (Allows to load created transaction working data)')}
             >
               <FolderOpen className="w-4 h-4" />
             </button>
@@ -2089,16 +2110,16 @@ export default function RECSPanel() {
             <button 
               onClick={() => handleTxnAction('REMOVE')} 
               className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-red-600"
-              title="Remove Transaction Layer from Layer Panel & Canvas"
+              title={t('gis.Remove Transaction Layer from Layer Panel & Canvas')}
             >
               <FolderMinus className="w-4 h-4" />
             </button>
-            <button onClick={() => handleTxnAction('SAVE')} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-blue-600" title="Save Transaction Layer"><Save className="w-4 h-4" /></button>
-            <button onClick={() => handleTxnAction('FINISH')} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-emerald-700" title="Save and Finish Transaction"><CheckSquare className="w-4 h-4" /></button>
-            <button onClick={() => handleTxnAction('CANCEL')} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-red-600" title="Cancel Transaction"><Ban className="w-4 h-4" /></button>
-            <button onClick={() => handleTxnAction('ACCEPT')} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-emerald-600" title="Accept Transaction (Senior Officer)"><CheckCircle2 className="w-4 h-4" /></button>
-            <button onClick={() => handleTxnAction('REJECT')} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-rose-600" title="Reject Transaction"><XCircle className="w-4 h-4" /></button>
-            <button onClick={() => handleTxnAction('ROLLBACK')} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-slate-600" title="Roll Back"><RotateCcw className="w-4 h-4" /></button>
+            <button onClick={() => handleTxnAction('SAVE')} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-blue-600" title={t('gis.Save Transaction Layer')}><Save className="w-4 h-4" /></button>
+            <button onClick={() => handleTxnAction('FINISH')} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-emerald-700" title={t('gis.Save and Finish Transaction')}><CheckSquare className="w-4 h-4" /></button>
+            <button onClick={() => handleTxnAction('CANCEL')} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-red-600" title={t('gis.Cancel Transaction')}><Ban className="w-4 h-4" /></button>
+            <button onClick={() => handleTxnAction('ACCEPT')} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-emerald-600" title={t('gis.Accept Transaction (Senior Officer)')}><CheckCircle2 className="w-4 h-4" /></button>
+            <button onClick={() => handleTxnAction('REJECT')} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-rose-600" title={t('gis.Reject Transaction')}><XCircle className="w-4 h-4" /></button>
+            <button onClick={() => handleTxnAction('ROLLBACK')} className="p-1 hover:bg-slate-200 rounded border border-transparent hover:border-slate-300 text-slate-600" title={t('gis.Roll Back')}><RotateCcw className="w-4 h-4" /></button>
           </div>
         )}
 
@@ -2107,16 +2128,16 @@ export default function RECSPanel() {
           <button 
             onClick={() => setShowAddVectorModal(true)} 
             className="p-1 bg-white hover:bg-emerald-50 rounded border border-slate-300 text-emerald-700 font-bold flex items-center gap-0.5 text-xs px-1.5 shadow-xs"
-            title="Add Vector Layer (Import Surveyed Data CSV/TXT/DXF/SHP)"
+            title={t('gis.Add Vector Layer (Import Surveyed Data CSV/TXT/DXF/SHP)')}
           >
             <span className="font-extrabold text-[11px]">V+</span>
-            <span className="text-[10px]">Add Vector Layer</span>
+            <span className="text-[10px]">{t('gis.Add Vector Layer')}</span>
           </button>
-          <button onClick={() => activateDrawTool('draw_point')} className={`p-1 rounded border ${activeTool === 'draw_point' ? 'bg-red-100 border-red-400' : 'hover:bg-slate-200 border-transparent'}`} title="Draw border point"><MapPin className="w-4 h-4 text-red-600" /></button>
-          <button onClick={() => activateDrawTool('draw_line')} className={`p-1 rounded border ${activeTool === 'draw_line' ? 'bg-blue-100 border-blue-400' : 'hover:bg-slate-200 border-transparent'}`} title="Draw boundary line"><GitCommit className="w-4 h-4 text-slate-700" /></button>
-          <button onClick={() => activateDrawTool('draw_polygon')} className={`p-1 rounded border ${activeTool === 'draw_polygon' ? 'bg-emerald-100 border-emerald-400' : 'hover:bg-slate-200 border-transparent'}`} title="Draw parcel polygon"><Pentagon className="w-4 h-4 text-emerald-700" /></button>
-          <button onClick={() => activateDrawTool('draw_building')} className={`p-1 rounded border ${activeTool === 'draw_building' ? 'bg-amber-100 border-amber-400' : 'hover:bg-slate-200 border-transparent'}`} title="Draw building footprint"><Pentagon className="w-4 h-4 text-amber-700" /></button>
-          <button onClick={() => window.print()} className="p-1 rounded border border-transparent hover:border-slate-300 hover:bg-slate-200 text-slate-700" title="Print Map"><Printer className="w-4 h-4" /></button>
+          <button onClick={() => activateDrawTool('draw_point')} className={`p-1 rounded border ${activeTool === 'draw_point' ? 'bg-red-100 border-red-400' : 'hover:bg-slate-200 border-transparent'}`} title={t('gis.Draw border point')}><MapPin className="w-4 h-4 text-red-600" /></button>
+          <button onClick={() => activateDrawTool('draw_line')} className={`p-1 rounded border ${activeTool === 'draw_line' ? 'bg-blue-100 border-blue-400' : 'hover:bg-slate-200 border-transparent'}`} title={t('gis.Draw boundary line')}><GitCommit className="w-4 h-4 text-slate-700" /></button>
+          <button onClick={() => activateDrawTool('draw_polygon')} className={`p-1 rounded border ${activeTool === 'draw_polygon' ? 'bg-emerald-100 border-emerald-400' : 'hover:bg-slate-200 border-transparent'}`} title={t('gis.Draw parcel polygon')}><Pentagon className="w-4 h-4 text-emerald-700" /></button>
+          <button onClick={() => activateDrawTool('draw_building')} className={`p-1 rounded border ${activeTool === 'draw_building' ? 'bg-amber-100 border-amber-400' : 'hover:bg-slate-200 border-transparent'}`} title={t('gis.Draw building footprint')}><Pentagon className="w-4 h-4 text-amber-700" /></button>
+          <button onClick={() => window.print()} className="p-1 rounded border border-transparent hover:border-slate-300 hover:bg-slate-200 text-slate-700" title={t('gis.Print Map')}><Printer className="w-4 h-4" /></button>
         </div>
 
         {/* View Panels & Toolbars Menu */}
@@ -2130,9 +2151,9 @@ export default function RECSPanel() {
               setContextMenuPos({ x: rect.left, y: rect.bottom });
               setShowViewContextMenu(!showViewContextMenu);
             }}
-            title="Toggle Panels and Toolbars"
+            title={t('gis.Toggle Panels and Toolbars')}
           >
-            <span>View</span>
+            <span>{t('gis.View')}</span>
             <ChevronDown className="w-3 h-3" />
           </button>
         </div>
@@ -2149,7 +2170,7 @@ export default function RECSPanel() {
                 <div className="bg-[#e4e4e4] border-b border-slate-300 px-2 py-1 flex items-center justify-between font-semibold text-slate-700">
                   <div className="flex items-center gap-1.5">
                     <LayersIcon className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Layers Panel</span>
+                    <span>{t('gis.Layers Panel')}</span>
                   </div>
                   <div className="flex items-center gap-1">
                     <button className="text-slate-500 hover:text-slate-800 text-[10px]">-</button>
@@ -2182,7 +2203,7 @@ export default function RECSPanel() {
                           />
                           <span className="truncate">{loadedTxnData.txnNumber}</span>
                         </label>
-                        <span className="text-[9px] bg-blue-200 text-blue-800 px-1 rounded">Working</span>
+                        <span className="text-[9px] bg-blue-200 text-blue-800 px-1 rounded">{t('gis.Working')}</span>
                       </div>
 
                       <div className="pl-4 pt-1 space-y-1 text-[11px] text-slate-700">
@@ -2216,13 +2237,13 @@ export default function RECSPanel() {
                             <div className="flex items-center gap-1.5">
                               <input type="checkbox" defaultChecked />
                               <span className="w-2.5 h-2.5 bg-[#ef4444] border border-red-700 inline-block"></span>
-                              <span className="font-semibold text-red-700">Task ({loadedTxnData.taskParcel.parcelCode})</span>
+                              <span className="font-semibold text-red-700">{t('gis.Task')} ({loadedTxnData.taskParcel.parcelCode})</span>
                             </div>
                             {/* Neighbors (Blue/Cyan highlight) */}
                             <div className="flex items-center gap-1.5">
                               <input type="checkbox" defaultChecked />
                               <span className="w-2.5 h-2.5 bg-[#60a5fa] border border-blue-600 inline-block"></span>
-                              <span className="text-blue-700">Neighbors ({loadedTxnData.neighborParcels.length})</span>
+                              <span className="text-blue-700">{t('gis.Neighbors')} ({loadedTxnData.neighborParcels.length})</span>
                             </div>
                           </div>
                         </div>
@@ -2234,8 +2255,8 @@ export default function RECSPanel() {
                   {importedSurveyLayers.length > 0 && (
                     <div className="border border-emerald-300 bg-emerald-50/40 rounded p-1.5 mb-2">
                       <div className="font-bold text-emerald-900 border-b border-emerald-200 pb-1 mb-1 text-[11px] flex justify-between">
-                        <span>Survey Point Layers</span>
-                        <span className="text-[9px] bg-emerald-200 text-emerald-800 px-1 rounded">GPS / Total Station</span>
+                        <span>{t('gis.Survey Point Layers')}</span>
+                        <span className="text-[9px] bg-emerald-200 text-emerald-800 px-1 rounded">{t('gis.GPS / Total Station')}</span>
                       </div>
                       <div className="space-y-1 text-[11px]">
                         {importedSurveyLayers.map((sLayer) => (
@@ -2268,9 +2289,9 @@ export default function RECSPanel() {
                             <button 
                               onClick={() => setMapAction({ type: 'ZOOM_TO_POINTS', points: sLayer.points })} 
                               className="text-[10px] text-blue-600 hover:underline"
-                              title="Zoom to Layer"
+                              title={t('gis.Zoom to Layer')}
                             >
-                              Zoom
+                              {t('gis.Zoom')}
                             </button>
                           </div>
                         ))}
@@ -2286,7 +2307,7 @@ export default function RECSPanel() {
                       onChange={e => setLayersVisibility({ ...layersVisibility, baseMap: e.target.checked })}
                       className="rounded-xs"
                     />
-                    <span>Base Map</span>
+                    <span>{t('gis.Base Map')}</span>
                   </div>
 
                   {/* Sub-layers matching Base Map */}
@@ -2353,13 +2374,13 @@ export default function RECSPanel() {
           <div className="gis-print-map flex-1 min-h-0 relative z-0">
             {splitMode && (
               <div className="absolute left-1/2 top-3 z-[1000] flex -translate-x-1/2 items-center gap-3 rounded border border-amber-400 bg-white/95 px-3 py-2 text-xs font-medium text-amber-900 shadow">
-                <span>Drag across the selected parcel to draw the split line.</span>
+                <span>{t('gis.Drag across the selected parcel to draw the split line.')}</span>
                 <button
                   type="button"
                   onClick={handleSplitParcel}
                   className="text-slate-600 underline hover:text-red-600"
                 >
-                  Cancel
+                  {t('gis.Cancel')}
                 </button>
               </div>
             )}
@@ -2484,12 +2505,12 @@ export default function RECSPanel() {
                     <Popup>
                       <div className="p-1 font-sans text-xs">
                         <div className="font-bold text-blue-900 border-b pb-1 mb-1">
-                          {parcel.parcelCode} {isTaskParcel && <span className="text-red-600 font-bold ml-1">(Task Target)</span>}
+                          {parcel.parcelCode} {isTaskParcel && <span className="text-red-600 font-bold ml-1">{t('gis.(Task Target)')}</span>}
                         </div>
-                        <div><strong>Holder:</strong> {parcel.owner}</div>
-                        <div><strong>Land Use:</strong> {parcel.landUse}</div>
-                        <div><strong>Area:</strong> {parcel.areaSqm} m²</div>
-                        <div><strong>Status:</strong> {parcel.status}</div>
+                        <div><strong>{t('gis.Holder:')}</strong> {parcel.owner}</div>
+                        <div><strong>{t('gis.Land Use:')}</strong> {parcel.landUse}</div>
+                        <div><strong>{t('gis.Area:')}</strong> {parcel.areaSqm} m²</div>
+                        <div><strong>{t('gis.Status:')}</strong> {parcel.status}</div>
                       </div>
                     </Popup>
                   </Polygon>
@@ -2591,7 +2612,7 @@ export default function RECSPanel() {
                         icon={L.divIcon({
                           className: 'parcel-sketch-node',
                           html: idx === 0 && isPolySketch && sketchPoints.length >= 3
-                            ? '<span title="Click to close parcel or drag to move" style="display:block;width:14px;height:14px;background:#16a34a;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.5)"></span>'
+                            ? `<span title="${t('gis.Click to close parcel or drag to move')}" style="display:block;width:14px;height:14px;background:#16a34a;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.5)"></span>`
                             : '<span style="display:block;width:12px;height:12px;background:#dc2626;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.45)"></span>',
                           iconSize: idx === 0 && isPolySketch && sketchPoints.length >= 3 ? [14, 14] : [12, 12],
                           iconAnchor: idx === 0 && isPolySketch && sketchPoints.length >= 3 ? [7, 7] : [6, 6]
@@ -2614,7 +2635,7 @@ export default function RECSPanel() {
                           }}
                           icon={L.divIcon({
                             className: 'parcel-sketch-midpoint',
-                            html: '<span title="Drag to stretch line" style="display:flex;align-items:center;justify-content:center;width:11px;height:11px;background:#ffffff;color:#dc2626;border:1.5px solid #dc2626;border-radius:3px;font-size:9px;font-weight:700;line-height:1;box-shadow:0 1px 2px rgba(0,0,0,.35)">+</span>',
+                            html: `<span title="${t('gis.Drag to stretch line')}" style="display:flex;align-items:center;justify-content:center;width:11px;height:11px;background:#ffffff;color:#dc2626;border:1.5px solid #dc2626;border-radius:3px;font-size:9px;font-weight:700;line-height:1;box-shadow:0 1px 2px rgba(0,0,0,.35)">+</span>`,
                             iconSize: [11, 11],
                             iconAnchor: [5.5, 5.5]
                           })}
@@ -2659,7 +2680,7 @@ export default function RECSPanel() {
                         }}
                         icon={L.divIcon({
                           className: 'parcel-node-handle',
-                          html: '<span title="Drag corner to stretch boundary" style="display:block;width:13px;height:13px;background:#4f46e5;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.5)"></span>',
+                          html: `<span title="${t('gis.Drag corner to stretch boundary')}" style="display:block;width:13px;height:13px;background:#4f46e5;border:2px solid #fff;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.5)"></span>`,
                           iconSize: [13, 13],
                           iconAnchor: [6.5, 6.5]
                         })}
@@ -2681,7 +2702,7 @@ export default function RECSPanel() {
                           }}
                           icon={L.divIcon({
                             className: 'parcel-midpoint-handle',
-                            html: '<span title="Drag to stretch boundary line" style="display:flex;align-items:center;justify-content:center;width:12px;height:12px;background:#ffffff;color:#4f46e5;border:1.5px solid #4f46e5;border-radius:3px;font-size:10px;font-weight:700;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.4)">+</span>',
+                            html: `<span title="${t('gis.Drag to stretch boundary line')}" style="display:flex;align-items:center;justify-content:center;width:12px;height:12px;background:#ffffff;color:#4f46e5;border:1.5px solid #4f46e5;border-radius:3px;font-size:10px;font-weight:700;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.4)">+</span>`,
                             iconSize: [12, 12],
                             iconAnchor: [6, 6]
                           })}
@@ -2707,10 +2728,10 @@ export default function RECSPanel() {
                   <Popup>
                     <div className="font-mono text-xs p-1">
                       <div className="font-bold text-emerald-900 border-b pb-0.5">{pt.id} - {pt.code}</div>
-                      <div>Layer: {sLayer.name}</div>
-                      <div>X (Easting): {pt.x.toFixed(2)}</div>
-                      <div>Y (Northing): {pt.y.toFixed(2)}</div>
-                      <div>Elevation: {pt.z.toFixed(1)} m</div>
+                      <div>{t('gis.Layer:')} {sLayer.name}</div>
+                      <div>{t('gis.X (Easting):')} {pt.x.toFixed(2)}</div>
+                      <div>{t('gis.Y (Northing):')} {pt.y.toFixed(2)}</div>
+                      <div>{t('gis.Elevation:')} {pt.z.toFixed(1)} m</div>
                     </div>
                   </Popup>
                 </CircleMarker>
@@ -2866,7 +2887,7 @@ export default function RECSPanel() {
           {visiblePanels.transactions && (
             <div className="h-56 bg-[#f0f0f0] border-t-2 border-slate-300 flex flex-col shrink-0 text-xs shadow-md">
               <div className="bg-[#e4e4e4] border-b border-slate-300 px-3 py-1 flex items-center justify-between font-semibold text-slate-700">
-                <span>Transactions Panel</span>
+                <span>{t('gis.Transactions Panel')}</span>
                 <div className="flex items-center gap-1.5">
                   <button className="text-slate-500 hover:text-slate-800 text-[10px]">-</button>
                   <button onClick={() => setVisiblePanels({ ...visiblePanels, transactions: false })} className="text-slate-500 hover:text-red-600 text-[10px]">✕</button>
@@ -2875,12 +2896,12 @@ export default function RECSPanel() {
 
               {/* Filter controls */}
               <div className="p-1.5 bg-[#f8f8f8] border-b border-slate-300 flex flex-wrap items-center gap-2">
-                <span className="font-medium text-slate-700">Filter</span>
+                <span className="font-medium text-slate-700">{t('gis.Filter')}</span>
                 <input 
                   type="text" 
                   value={txnFilterText}
                   onChange={e => setTxnFilterText(e.target.value)}
-                  placeholder="Filter transactions"
+                  placeholder={t('gis.Filter transactions')}
                   className="recs-txn-filter-input w-72 bg-white border border-slate-300 px-2 py-0.5 rounded-none text-xs outline-none focus:border-blue-500"
                 />
                 <select 
@@ -2888,26 +2909,26 @@ export default function RECSPanel() {
                   onChange={e => setTxnFilterStatus(e.target.value)}
                   className="recs-txn-filter-select bg-white border border-slate-300 px-2 py-0.5 rounded-none text-xs outline-none"
                 >
-                  <option value="...all...">...all...</option>
-                  <option value="CREATED">CREATED</option>
-                  <option value="INITIATED">INITIATED</option>
-                  <option value="INPROCESS">INPROCESS</option>
-                  <option value="APPROVED">APPROVED</option>
-                  <option value="FINISHED">FINISHED</option>
-                  <option value="CANCELED">CANCELED</option>
+                  <option value="...all...">{t('gis....all...')}</option>
+                  <option value="CREATED">{t('gis.CREATED')}</option>
+                  <option value="INITIATED">{t('gis.INITIATED')}</option>
+                  <option value="INPROCESS">{t('gis.INPROCESS')}</option>
+                  <option value="APPROVED">{t('gis.APPROVED')}</option>
+                  <option value="FINISHED">{t('gis.FINISHED')}</option>
+                  <option value="CANCELED">{t('gis.CANCELED')}</option>
                 </select>
 
                 {/* Sub-toolbar inside Transactions Panel */}
                 <div className="flex items-center gap-0.5 ml-2 border-l border-slate-300 pl-2">
-                  <button onClick={() => handleTxnAction('INITIATE')} className="p-1 hover:bg-slate-200 border rounded text-emerald-700" title="Initiate Transaction"><FilePlus className="w-3.5 h-3.5"/></button>
-                  <button onClick={() => handleTxnAction('LOAD')} className="p-1 hover:bg-slate-200 border rounded text-blue-700" title="Load Transaction Layer"><FolderOpen className="w-3.5 h-3.5"/></button>
-                  <button onClick={() => handleTxnAction('REMOVE')} className="p-1 hover:bg-slate-200 border rounded text-red-600" title="Remove Transaction Layer"><FolderMinus className="w-3.5 h-3.5"/></button>
-                  <button onClick={() => handleTxnAction('SAVE')} className="p-1 hover:bg-slate-200 border rounded text-blue-600" title="Save Transaction Layer"><Save className="w-3.5 h-3.5"/></button>
-                  <button onClick={() => handleTxnAction('FINISH')} className="p-1 hover:bg-slate-200 border rounded text-emerald-700" title="Save and Finish Transaction"><CheckSquare className="w-3.5 h-3.5"/></button>
-                  <button onClick={() => handleTxnAction('CANCEL')} className="p-1 hover:bg-slate-200 border rounded text-red-600" title="Cancel Transaction"><Ban className="w-3.5 h-3.5"/></button>
-                  <button onClick={() => handleTxnAction('ACCEPT')} className="p-1 hover:bg-slate-200 border rounded text-emerald-600" title="Accept Transaction"><CheckCircle2 className="w-3.5 h-3.5"/></button>
-                  <button onClick={() => handleTxnAction('REJECT')} className="p-1 hover:bg-slate-200 border rounded text-rose-600" title="Reject Transaction"><XCircle className="w-3.5 h-3.5"/></button>
-                  <button onClick={() => handleTxnAction('ROLLBACK')} className="p-1 hover:bg-slate-200 border rounded text-slate-600" title="Roll Back"><RotateCcw className="w-3.5 h-3.5"/></button>
+                  <button onClick={() => handleTxnAction('INITIATE')} className="p-1 hover:bg-slate-200 border rounded text-emerald-700" title={t('gis.Initiate Transaction')}><FilePlus className="w-3.5 h-3.5"/></button>
+                  <button onClick={() => handleTxnAction('LOAD')} className="p-1 hover:bg-slate-200 border rounded text-blue-700" title={t('gis.Load Transaction Layer')}><FolderOpen className="w-3.5 h-3.5"/></button>
+                  <button onClick={() => handleTxnAction('REMOVE')} className="p-1 hover:bg-slate-200 border rounded text-red-600" title={t('gis.Remove Transaction Layer')}><FolderMinus className="w-3.5 h-3.5"/></button>
+                  <button onClick={() => handleTxnAction('SAVE')} className="p-1 hover:bg-slate-200 border rounded text-blue-600" title={t('gis.Save Transaction Layer')}><Save className="w-3.5 h-3.5"/></button>
+                  <button onClick={() => handleTxnAction('FINISH')} className="p-1 hover:bg-slate-200 border rounded text-emerald-700" title={t('gis.Save and Finish Transaction')}><CheckSquare className="w-3.5 h-3.5"/></button>
+                  <button onClick={() => handleTxnAction('CANCEL')} className="p-1 hover:bg-slate-200 border rounded text-red-600" title={t('gis.Cancel Transaction')}><Ban className="w-3.5 h-3.5"/></button>
+                  <button onClick={() => handleTxnAction('ACCEPT')} className="p-1 hover:bg-slate-200 border rounded text-emerald-600" title={t('gis.Accept Transaction')}><CheckCircle2 className="w-3.5 h-3.5"/></button>
+                  <button onClick={() => handleTxnAction('REJECT')} className="p-1 hover:bg-slate-200 border rounded text-rose-600" title={t('gis.Reject Transaction')}><XCircle className="w-3.5 h-3.5"/></button>
+                  <button onClick={() => handleTxnAction('ROLLBACK')} className="p-1 hover:bg-slate-200 border rounded text-slate-600" title={t('gis.Roll Back')}><RotateCcw className="w-3.5 h-3.5"/></button>
                 </div>
 
                 {/* Pagination */}
@@ -2917,14 +2938,14 @@ export default function RECSPanel() {
                     onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                     className="px-2.5 py-0.5 bg-[#e1e1e1] hover:bg-[#d0d0d0] border border-slate-300 rounded-none text-[11px] disabled:opacity-40"
                   >
-                    Previous
+                    {t('gis.Previous')}
                   </button>
                   <button 
                     disabled={currentPage >= totalPages}
                     onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                     className="px-2.5 py-0.5 bg-[#e1e1e1] hover:bg-[#d0d0d0] border border-slate-300 rounded-none text-[11px] disabled:opacity-40"
                   >
-                    Next
+                    {t('gis.Next')}
                   </button>
                 </div>
               </div>
@@ -2934,16 +2955,16 @@ export default function RECSPanel() {
                 <table className="w-full text-left text-[11px] border-collapse">
                   <thead>
                     <tr className="bg-[#eaeaea] border-b border-slate-300 text-slate-700 font-semibold sticky top-0">
-                      <th className="p-1.5 border-r border-slate-300 w-8">No</th>
-                      <th className="p-1.5 border-r border-slate-300">Transaction Number</th>
-                      <th className="p-1.5 border-r border-slate-300">Application Number</th>
-                      <th className="p-1.5 border-r border-slate-300">Status</th>
-                      <th className="p-1.5 border-r border-slate-300">Parcel</th>
-                      <th className="p-1.5 border-r border-slate-300">Transaction Type</th>
-                      <th className="p-1.5 border-r border-slate-300">Created by</th>
-                      <th className="p-1.5 border-r border-slate-300">Approved by</th>
-                      <th className="p-1.5 border-r border-slate-300">Creation date</th>
-                      <th className="p-1.5">Modification date</th>
+                      <th className="p-1.5 border-r border-slate-300 w-8">{t('gis.No')}</th>
+                      <th className="p-1.5 border-r border-slate-300">{t('gis.Transaction Number')}</th>
+                      <th className="p-1.5 border-r border-slate-300">{t('gis.Application Number')}</th>
+                      <th className="p-1.5 border-r border-slate-300">{t('gis.Status')}</th>
+                      <th className="p-1.5 border-r border-slate-300">{t('gis.Parcel')}</th>
+                      <th className="p-1.5 border-r border-slate-300">{t('gis.Transaction Type')}</th>
+                      <th className="p-1.5 border-r border-slate-300">{t('gis.Created by')}</th>
+                      <th className="p-1.5 border-r border-slate-300">{t('gis.Approved by')}</th>
+                      <th className="p-1.5 border-r border-slate-300">{t('gis.Creation date')}</th>
+                      <th className="p-1.5">{t('gis.Modification date')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2984,7 +3005,7 @@ export default function RECSPanel() {
         {visiblePanels.topologyChecker && (
           <div className="w-64 bg-[#f0f0f0] border-l border-slate-300 flex flex-col shrink-0 min-h-0 overflow-hidden text-xs shadow-sm">
             <div className="bg-[#e4e4e4] border-b border-slate-300 px-2 py-1 flex items-center justify-between font-semibold text-slate-700">
-              <span>Topology Checker</span>
+              <span>{t('gis.Topology Checker')}</span>
               <div className="flex items-center gap-1">
                 <button className="text-slate-500 hover:text-slate-800 text-[10px]">-</button>
                 <button onClick={() => setVisiblePanels({ ...visiblePanels, topologyChecker: false })} className="text-slate-500 hover:text-red-600 text-[10px]">✕</button>
@@ -2993,16 +3014,16 @@ export default function RECSPanel() {
 
             <div className="p-1.5 bg-[#f8f8f8] border-b border-slate-300 flex items-center justify-between">
               <div className="flex items-center gap-1">
-                <button onClick={handleCheckTopology} className="p-1 bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-300 rounded shadow-xs" title="Validate Topology Rules">
+                <button onClick={handleCheckTopology} className="p-1 bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-300 rounded shadow-xs" title={t('gis.Validate Topology Rules')}>
                   <Check className="w-4 h-4 stroke-[3]" />
                 </button>
-                <button onClick={() => toast('Configure Topology Rules: Must not overlap, Must not have gaps')} className="p-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded shadow-xs">
+                <button onClick={() => toast(t('gis.Configure Topology Rules: Must not overlap, Must not have gaps'))} className="p-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded shadow-xs">
                   <Settings className="w-4 h-4" />
                 </button>
               </div>
               <label className="flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
                 <input type="checkbox" checked={showTopologyErrorMarkers} onChange={e => setShowTopologyErrorMarkers(e.target.checked)} className="rounded-xs"/>
-                <span>Show errors</span>
+                <span>{t('gis.Show errors')}</span>
               </label>
             </div>
 
@@ -3010,16 +3031,16 @@ export default function RECSPanel() {
               <table className="w-full text-left text-[11px] border-collapse">
                 <thead>
                   <tr className="bg-[#eaeaea] border-b border-slate-300 text-slate-700 font-semibold sticky top-0">
-                    <th className="p-1 border-r border-slate-300">Error</th>
-                    <th className="p-1 border-r border-slate-300">Layer</th>
-                    <th className="p-1">Feature</th>
+                    <th className="p-1 border-r border-slate-300">{t('gis.Error')}</th>
+                    <th className="p-1 border-r border-slate-300">{t('gis.Layer')}</th>
+                    <th className="p-1">{t('gis.Feature')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {topologyErrors.length === 0 ? (
                     <tr>
                       <td colSpan={3} className="p-3 text-center text-slate-400 italic">
-                        Click ✓ to run topology validation
+                        {t('gis.Click ✓ to run topology validation')}
                       </td>
                     </tr>
                   ) : (
@@ -3039,7 +3060,7 @@ export default function RECSPanel() {
             </div>
 
             <div className="p-2 border-t border-slate-300 bg-[#f8f8f8] text-[11px] text-slate-600 italic">
-              Topology Checker used to identify topology errors.
+              {t('gis.Topology Checker used to identify topology errors.')}
             </div>
           </div>
         )}
@@ -3049,31 +3070,31 @@ export default function RECSPanel() {
       <div className="bg-[#f0f0f0] border-t border-slate-300 px-3 py-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 select-none shrink-0">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-1 border border-slate-300 px-2 py-0.5 bg-white text-slate-800">
-            <span>Welcome:</span>
+            <span>{t('gis.Welcome:')}</span>
             <span className="font-medium text-blue-800">{currentUser.username}</span>
           </div>
         </div>
 
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-1">
-            <span>Coordinate:</span>
+            <span>{t('gis.Coordinate:')}</span>
             <div className="bg-white border border-slate-300 px-2 py-0.5 font-mono text-xs text-slate-800 w-44 text-right">
               {currentCoords.easting}, {currentCoords.northing}
             </div>
             <button 
               onClick={() => {
                 setExtentLocked(!extentLocked);
-                toast(extentLocked ? 'Coordinate tracker unlocked' : 'Coordinate tracker locked to current extent');
+                toast(t(extentLocked ? 'gis.Coordinate tracker unlocked' : 'gis.Coordinate tracker locked to current extent'));
               }}
               className={`p-0.5 border border-slate-300 rounded ${extentLocked ? 'bg-amber-200' : 'bg-white hover:bg-slate-100'}`}
-              title="Toggle extents and mouse position coordinate movement"
+              title={t('gis.Toggle extents and mouse position coordinate movement')}
             >
               <Crosshair className="w-3.5 h-3.5 text-slate-700" />
             </button>
           </div>
 
           <div className="flex items-center gap-1">
-            <span>Scale:</span>
+            <span>{t('gis.Scale:')}</span>
             <div className="bg-white border border-slate-300 px-2 py-0.5 font-mono text-xs text-slate-800 w-36 text-right">
               {currentScale}
             </div>
@@ -3081,9 +3102,9 @@ export default function RECSPanel() {
 
           <div className="text-[11px] text-slate-600 border-l border-slate-300 pl-3">
             {topologyChecked ? (
-              <span className="text-emerald-700 font-medium">Topology: Checked (0 errors)</span>
+              <span className="text-emerald-700 font-medium">{t('gis.Topology: Checked (0 errors)')}</span>
             ) : (
-              <span>Topology: not checked yet</span>
+              <span>{t('gis.Topology: not checked yet')}</span>
             )}
           </div>
         </div>
@@ -3101,7 +3122,7 @@ export default function RECSPanel() {
             className={`px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer ${txnContextMenu.txn.status === 'CREATED' ? 'font-semibold text-slate-900' : 'text-slate-500'}`}
           >
             <FilePlus className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Initiate Transaction</span>
+            <span>{t('gis.Initiate Transaction')}</span>
           </div>
 
           <div 
@@ -3109,7 +3130,7 @@ export default function RECSPanel() {
             className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer"
           >
             <Eye className="w-3.5 h-3.5 text-blue-600" />
-            <span>View Document</span>
+            <span>{t('gis.View Document')}</span>
           </div>
 
           <div 
@@ -3117,7 +3138,7 @@ export default function RECSPanel() {
             className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer"
           >
             <FolderMinus className="w-3.5 h-3.5 text-red-600" />
-            <span>Remove Transaction Layer</span>
+            <span>{t('gis.Remove Transaction Layer')}</span>
           </div>
 
           <div 
@@ -3125,7 +3146,7 @@ export default function RECSPanel() {
             className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer font-medium"
           >
             <FolderOpen className="w-3.5 h-3.5 text-blue-600" />
-            <span>Load Transaction Layer</span>
+            <span>{t('gis.Load Transaction Layer')}</span>
           </div>
 
           <div 
@@ -3133,7 +3154,7 @@ export default function RECSPanel() {
             className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer"
           >
             <Save className="w-3.5 h-3.5 text-blue-600" />
-            <span>Save Transaction Layer</span>
+            <span>{t('gis.Save Transaction Layer')}</span>
           </div>
 
           <div 
@@ -3141,7 +3162,7 @@ export default function RECSPanel() {
             className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer font-medium text-emerald-800"
           >
             <CheckSquare className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Save and Finish Transaction</span>
+            <span>{t('gis.Save and Finish Transaction')}</span>
           </div>
 
           <div 
@@ -3149,7 +3170,7 @@ export default function RECSPanel() {
             className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer text-red-700"
           >
             <Ban className="w-3.5 h-3.5 text-red-600" />
-            <span>Cancel Transaction</span>
+            <span>{t('gis.Cancel Transaction')}</span>
           </div>
 
           <div 
@@ -3157,7 +3178,7 @@ export default function RECSPanel() {
             className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer"
           >
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Accept Transaction</span>
+            <span>{t('gis.Accept Transaction')}</span>
           </div>
 
           <div 
@@ -3165,7 +3186,7 @@ export default function RECSPanel() {
             className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer text-rose-700"
           >
             <XCircle className="w-3.5 h-3.5 text-rose-600" />
-            <span>Reject Transaction</span>
+            <span>{t('gis.Reject Transaction')}</span>
           </div>
 
           <div 
@@ -3173,7 +3194,7 @@ export default function RECSPanel() {
             className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer border-t border-slate-200"
           >
             <RotateCcw className="w-3.5 h-3.5 text-slate-600" />
-            <span>Roll Back</span>
+            <span>{t('gis.Roll Back')}</span>
           </div>
         </div>
       )}
@@ -3197,14 +3218,14 @@ export default function RECSPanel() {
                 className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5 text-blue-600" />
-                <span>Zoom to Group</span>
+                <span>{t('gis.Zoom to Group')}</span>
               </div>
               <div 
                 onClick={executeRemoveTransactionLayer}
                 className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer text-red-600 font-medium"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Remove</span>
+                <span>{t('gis.Remove')}</span>
               </div>
             </>
           )}
@@ -3221,18 +3242,18 @@ export default function RECSPanel() {
                 className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Zoom to Layer</span>
+                <span>{t('gis.Zoom to Layer')}</span>
               </div>
               <div 
                 onClick={() => {
                   setImportedSurveyLayers(prev => prev.filter(l => l.id !== layerContextMenu.layerId));
                   setLayerContextMenu(null);
-                  toast('Survey layer removed');
+                  toast(t('gis.Survey layer removed'));
                 }}
                 className="px-3 py-1.5 hover:bg-[#3399ff] hover:text-white flex items-center gap-2 cursor-pointer text-red-600 font-medium"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Remove Layer</span>
+                <span>{t('gis.Remove Layer')}</span>
               </div>
             </>
           )}
@@ -3244,15 +3265,15 @@ export default function RECSPanel() {
         <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[#f0f0f0] border-2 border-[#1e3a5f] rounded-xs shadow-2xl w-80 text-xs font-sans text-slate-800">
             <div className="bg-[#1b365d] text-white px-3 py-1.5 flex items-center justify-between font-semibold">
-              <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-emerald-400" /> Confirmation</span>
+              <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-emerald-400" /> {t('gis.Confirmation')}</span>
               <button onClick={() => setInitiateConfirmDialog(null)} className="text-white hover:text-red-400 font-bold">✕</button>
             </div>
             <div className="p-4 space-y-3 bg-white">
               <p className="text-slate-800 text-sm">
-                Transaction <strong className="font-mono text-blue-800">{initiateConfirmDialog.transactionNumber}</strong> has been initiated successfully.
+                {t('gis.Transaction')} <strong className="font-mono text-blue-800">{initiateConfirmDialog.transactionNumber}</strong> {t('gis.has been initiated successfully.')}
               </p>
               <p className="text-slate-500 text-[11px]">
-                You can now load the transaction into the map canvas and begin spatial digitizing.
+                {t('gis.You can now load the transaction into the map canvas and begin spatial digitizing.')}
               </p>
             </div>
             <div className="bg-[#f0f0f0] border-t border-slate-300 px-3 py-2 flex justify-end">
@@ -3260,7 +3281,7 @@ export default function RECSPanel() {
                 onClick={() => setInitiateConfirmDialog(null)}
                 className="bg-[#0078d7] hover:bg-[#0063b1] text-white px-5 py-1 text-xs font-semibold rounded-none shadow-xs active:scale-95"
               >
-                OK
+                {t('gis.OK')}
               </button>
             </div>
           </div>
@@ -3291,19 +3312,19 @@ export default function RECSPanel() {
         <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-6">
           <div className="bg-white border-2 border-[#1e3a5f] rounded-xs shadow-2xl w-full max-w-4xl max-h-[80vh] flex flex-col text-xs text-slate-800">
             <div className="bg-[#1b365d] text-white px-3 py-2 flex items-center justify-between font-semibold">
-              <span className="flex items-center gap-2"><Table className="w-4 h-4 text-emerald-400" /> RECS Cadastral Parcel Layer - Attributes Table</span>
+              <span className="flex items-center gap-2"><Table className="w-4 h-4 text-emerald-400" /> {t('gis.RECS Cadastral Parcel Layer - Attributes Table')}</span>
               <button onClick={() => setShowAttributeTable(false)} className="text-white hover:text-red-400 font-bold">✕</button>
             </div>
             <div className="flex-1 overflow-auto p-2">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-[#e4e4e4] border-b border-slate-300 text-slate-700 font-semibold sticky top-0">
-                    <th className="p-2 border-r">Parcel Code</th>
-                    <th className="p-2 border-r">Right Holder</th>
-                    <th className="p-2 border-r">Land Use</th>
-                    <th className="p-2 border-r">Area (m²)</th>
-                    <th className="p-2 border-r">Status</th>
-                    <th className="p-2">Actions</th>
+                    <th className="p-2 border-r">{t('gis.Parcel Code')}</th>
+                    <th className="p-2 border-r">{t('gis.Right Holder')}</th>
+                    <th className="p-2 border-r">{t('gis.Land Use')}</th>
+                    <th className="p-2 border-r">{t('gis.Area (m²)')}</th>
+                    <th className="p-2 border-r">{t('gis.Status')}</th>
+                    <th className="p-2">{t('gis.Actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -3320,11 +3341,11 @@ export default function RECSPanel() {
                             setMapAction({ type: 'ZOOM_TO_PARCEL', coords: p.coordinates });
                             setSelectedParcelIds([p.id]);
                             setShowAttributeTable(false);
-                            toast.success(`Zoomed to ${p.parcelCode}`);
+                            toast.success(t('gis.Zoomed to {parcelCode}', { parcelCode: p.parcelCode }));
                           }}
                           className="text-blue-600 hover:underline font-medium"
                         >
-                          Zoom to Feature
+                          {t('gis.Zoom to Feature')}
                         </button>
                       </td>
                     </tr>
@@ -3333,8 +3354,8 @@ export default function RECSPanel() {
               </table>
             </div>
             <div className="bg-[#f0f0f0] border-t px-3 py-2 flex justify-between items-center text-slate-600">
-              <span>Total Features: {parcels.length} | Selected: {selectedParcelIds.length}</span>
-              <button onClick={() => setShowAttributeTable(false)} className="bg-[#0078d7] text-white px-4 py-1 rounded">Done</button>
+              <span>{t('gis.Total Features:')} {parcels.length} {t('gis.| Selected:')} {selectedParcelIds.length}</span>
+              <button onClick={() => setShowAttributeTable(false)} className="bg-[#0078d7] text-white px-4 py-1 rounded">{t('gis.Done')}</button>
             </div>
           </div>
         </div>
@@ -3369,7 +3390,7 @@ export default function RECSPanel() {
                 <div className="flex items-center gap-2 min-w-0">
                   <FileText className="w-4 h-4 text-blue-300 shrink-0" />
                   <span className="font-semibold truncate">
-                    Uploaded Documents — {viewDocsModal.txn.transactionNumber}
+                    {t('gis.Uploaded Documents')} — {viewDocsModal.txn.transactionNumber}
                     {viewDocsModal.txn.applicationNumber ? ` (${viewDocsModal.txn.applicationNumber})` : ''}
                   </span>
                 </div>
@@ -3377,7 +3398,7 @@ export default function RECSPanel() {
                   type="button"
                   onClick={() => setViewDocsModal(null)}
                   className="text-white hover:text-red-300 font-bold shrink-0"
-                  title="Close"
+                  title={t('gis.Close')}
                 >
                   ✕
                 </button>
@@ -3399,7 +3420,7 @@ export default function RECSPanel() {
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                     }`}
                   >
-                    All Documents ({viewDocsModal.documents.length})
+                    {t('gis.All Documents')} ({viewDocsModal.documents.length})
                   </button>
                   <button
                     type="button"
@@ -3414,26 +3435,26 @@ export default function RECSPanel() {
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                     }`}
                   >
-                    Uploaded by DO ({doDocs.length})
+                    {t('gis.Uploaded by DO')} ({doDocs.length})
                   </button>
                 </div>
                 <span className="text-[11px] text-slate-600">
-                  Select any document on the left to preview or download
+                  {t('gis.Select any document on the left to preview or download')}
                 </span>
               </div>
 
               {/* Body */}
               {viewDocsModal.loading ? (
                 <div className="flex-1 flex items-center justify-center text-slate-500 text-sm">
-                  Loading uploaded documents...
+                  {t('gis.Loading uploaded documents...')}
                 </div>
               ) : displayedDocs.length === 0 ? (
                 <div className="flex-1 flex flex-col items-center justify-center text-slate-500 p-6 text-center gap-2">
                   <FileText className="w-8 h-8 text-slate-300" />
                   <p className="text-sm font-medium text-slate-600">
                     {viewDocsModal.uploaderFilter === 'DO'
-                      ? 'No documents uploaded by DO for this transaction yet.'
-                      : 'No documents attached to this transaction yet.'}
+                      ? t('gis.No documents uploaded by DO for this transaction yet.')
+                      : t('gis.No documents attached to this transaction yet.')}
                   </p>
                 </div>
               ) : (
@@ -3463,12 +3484,12 @@ export default function RECSPanel() {
                           </div>
                           {doc.referenceNumber && (
                             <div className="mt-0.5 font-mono text-[10px] text-slate-500">
-                              Ref: {doc.referenceNumber}
+                              {t('gis.Ref:')} {doc.referenceNumber}
                             </div>
                           )}
                           <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-500">
                             <span className="truncate">
-                              {doc.uploaderName || 'Officer'}
+                              {doc.uploaderName || t('gis.Officer')}
                               {doc.uploaderRole ? ` (${doc.uploaderRole})` : ''}
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
@@ -3476,17 +3497,17 @@ export default function RECSPanel() {
                                 type="button"
                                 onClick={(e) => { e.stopPropagation(); openDocumentView(doc.id); }}
                                 className="px-1.5 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700"
-                                title="Open in New Tab"
+                                title={t('gis.Open in New Tab')}
                               >
-                                Open
+                                {t('gis.Open')}
                               </button>
                               <button
                                 type="button"
                                 onClick={(e) => { e.stopPropagation(); downloadDocument(doc.id); }}
                                 className="px-1.5 py-0.5 bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700"
-                                title="Download Document"
+                                title={t('gis.Download Document')}
                               >
-                                Save
+                                {t('gis.Save')}
                               </button>
                             </div>
                           </div>
@@ -3505,10 +3526,10 @@ export default function RECSPanel() {
                               {activeDoc.documentType} — {activeDoc.fileName}
                             </div>
                             <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-2">
-                              {activeDoc.referenceNumber && <span className="font-mono">Ref: {activeDoc.referenceNumber}</span>}
+                              {activeDoc.referenceNumber && <span className="font-mono">{t('gis.Ref:')} {activeDoc.referenceNumber}</span>}
                               {activeDoc.uploaderName && (
                                 <span>
-                                  Uploaded by: <strong>{activeDoc.uploaderName}</strong>
+                                  {t('gis.Uploaded by:')} <strong>{activeDoc.uploaderName}</strong>
                                   {activeDoc.uploaderRole ? ` (${activeDoc.uploaderRole})` : ''}
                                 </span>
                               )}
@@ -3523,14 +3544,14 @@ export default function RECSPanel() {
                               onClick={() => openDocumentView(activeDoc.id)}
                               className="px-2.5 py-1 bg-[#0078d7] hover:bg-[#0063b1] text-white rounded-xs flex items-center gap-1 text-[11px] font-semibold"
                             >
-                              <ExternalLink className="w-3.5 h-3.5" /> Open Tab
+                              <ExternalLink className="w-3.5 h-3.5" /> {t('gis.Open Tab')}
                             </button>
                             <button
                               type="button"
                               onClick={() => downloadDocument(activeDoc.id)}
                               className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xs flex items-center gap-1 text-[11px] font-semibold"
                             >
-                              <Download className="w-3.5 h-3.5" /> Download
+                              <Download className="w-3.5 h-3.5" /> {t('gis.Download')}
                             </button>
                           </div>
                         </div>
@@ -3558,14 +3579,14 @@ export default function RECSPanel() {
               {/* Footer */}
               <div className="bg-[#f0f0f0] border-t border-slate-300 px-3 py-2 flex justify-between items-center text-[11px] text-slate-600 shrink-0">
                 <span>
-                  Total: {viewDocsModal.documents.length} | Uploaded by DO: {doDocs.length}
+                  {t('gis.Total:')} {viewDocsModal.documents.length} {t('gis.| Uploaded by DO:')} {doDocs.length}
                 </span>
                 <button
                   type="button"
                   onClick={() => setViewDocsModal(null)}
                   className="bg-[#0078d7] hover:bg-[#0063b1] text-white px-4 py-1 rounded-xs font-semibold"
                 >
-                  Close
+                  {t('gis.Close')}
                 </button>
               </div>
             </div>

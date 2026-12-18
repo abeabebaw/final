@@ -2,8 +2,12 @@ import React, { useState, useEffect } from 'react';
 import API from '../../api/client';
 import toast from 'react-hot-toast';
 import { Settings, Plus, Trash2, Edit2 } from 'lucide-react';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { getAdminTranslation } from '../../i18n/translations.admin';
 
 export default function Configuration() {
+  const { language, t: sharedT } = useLanguage();
+  const t = (key) => getAdminTranslation(language, key) || sharedT(key);
   const [activeTab, setActiveTab] = useState('GEOMETRIC_REFERENCE');
   const [configs, setConfigs] = useState([]);
   const [showForm, setShowForm] = useState(false);
@@ -11,10 +15,10 @@ export default function Configuration() {
   const [formData, setFormData] = useState({});
 
   const tabs = [
-    { id: 'GEOMETRIC_REFERENCE', label: 'Geometric Reference' },
-    { id: 'IP_ADDRESS', label: 'IP Address Configuration' },
-    { id: 'GEOSERVER', label: 'GeoServer Configuration' },
-    { id: 'LAYER_TYPE', label: 'Layer Type Configuration' }
+    { id: 'GEOMETRIC_REFERENCE', label: t('admin.configuration.geometricReference') },
+    { id: 'IP_ADDRESS', label: t('admin.configuration.ipAddress') },
+    { id: 'GEOSERVER', label: t('admin.configuration.geoserver') },
+    { id: 'LAYER_TYPE', label: t('admin.configuration.layerTypeConfig') }
   ];
 
   const fetchConfigs = async () => {
@@ -43,17 +47,17 @@ export default function Configuration() {
 
       if (editingId) {
         await API.put(`/configurations/${editingId}`, payload);
-        toast.success('Configuration updated');
+        toast.success(t('admin.configuration.updated'));
       } else {
         await API.post('/configurations', payload);
-        toast.success('Configuration created');
+        toast.success(t('admin.configuration.created'));
       }
       
       setShowForm(false);
       setEditingId(null);
       fetchConfigs();
     } catch (err) {
-      toast.error('Failed to save configuration');
+      toast.error(t('admin.configuration.saveFailed'));
     }
   };
 
@@ -64,13 +68,13 @@ export default function Configuration() {
   };
 
   const handleDelete = async (id) => {
-    if (!confirm('Delete this configuration?')) return;
+    if (!confirm(t('admin.configuration.confirmDelete'))) return;
     try {
       await API.delete(`/configurations/${id}`);
-      toast.success('Deleted successfully');
+      toast.success(t('admin.configuration.deleted'));
       fetchConfigs();
     } catch (err) {
-      toast.error('Failed to delete');
+      toast.error(t('admin.configuration.deleteFailed'));
     }
   };
 
@@ -78,40 +82,40 @@ export default function Configuration() {
     if (activeTab === 'GEOMETRIC_REFERENCE') {
       return (
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">CRS Name</label>
-          <input required type="text" value={formData.crsName || ''} onChange={e => setFormData({...formData, crsName: e.target.value})} className="w-full p-2 text-sm border rounded" placeholder="e.g. EPSG:20138" />
+          <label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.crsName')}</label>
+          <input required type="text" value={formData.crsName || ''} onChange={e => setFormData({...formData, crsName: e.target.value})} className="w-full p-2 text-sm border rounded" placeholder={t('admin.configuration.crsPlaceholder')} />
         </div>
       );
     }
     if (activeTab === 'IP_ADDRESS') {
       return (
         <>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">Web Service IP</label><input type="text" value={formData.webService || ''} onChange={e => setFormData({...formData, webService: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">Geo Server IP</label><input type="text" value={formData.geoServer || ''} onChange={e => setFormData({...formData, geoServer: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">Alfresco IP</label><input type="text" value={formData.alfresco || ''} onChange={e => setFormData({...formData, alfresco: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">Active Directory</label><input type="text" value={formData.activeDirectory || ''} onChange={e => setFormData({...formData, activeDirectory: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">Database</label><input type="text" value={formData.database || ''} onChange={e => setFormData({...formData, database: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">License Key</label><input type="text" value={formData.licenseKey || ''} onChange={e => setFormData({...formData, licenseKey: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">City Code</label><input type="text" value={formData.cityCode || ''} onChange={e => setFormData({...formData, cityCode: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.webServiceIp')}</label><input type="text" value={formData.webService || ''} onChange={e => setFormData({...formData, webService: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.geoServerIp')}</label><input type="text" value={formData.geoServer || ''} onChange={e => setFormData({...formData, geoServer: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.alfrescoIp')}</label><input type="text" value={formData.alfresco || ''} onChange={e => setFormData({...formData, alfresco: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.activeDirectory')}</label><input type="text" value={formData.activeDirectory || ''} onChange={e => setFormData({...formData, activeDirectory: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.database')}</label><input type="text" value={formData.database || ''} onChange={e => setFormData({...formData, database: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.licenseKey')}</label><input type="text" value={formData.licenseKey || ''} onChange={e => setFormData({...formData, licenseKey: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.cityCode')}</label><input type="text" value={formData.cityCode || ''} onChange={e => setFormData({...formData, cityCode: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
         </>
       );
     }
     if (activeTab === 'GEOSERVER') {
       return (
         <>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">Host Server</label><input required type="text" value={formData.hostServer || ''} onChange={e => setFormData({...formData, hostServer: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">Port Number</label><input type="text" value={formData.portNumber || ''} onChange={e => setFormData({...formData, portNumber: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">City Code</label><input type="text" value={formData.cityCode || ''} onChange={e => setFormData({...formData, cityCode: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">CRS Name</label><input type="text" value={formData.crsName || ''} onChange={e => setFormData({...formData, crsName: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.hostServer')}</label><input required type="text" value={formData.hostServer || ''} onChange={e => setFormData({...formData, hostServer: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.portNumber')}</label><input type="text" value={formData.portNumber || ''} onChange={e => setFormData({...formData, portNumber: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.cityCode')}</label><input type="text" value={formData.cityCode || ''} onChange={e => setFormData({...formData, cityCode: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.crsName')}</label><input type="text" value={formData.crsName || ''} onChange={e => setFormData({...formData, crsName: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
         </>
       );
     }
     if (activeTab === 'LAYER_TYPE') {
       return (
         <>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">Layer Name</label><input required type="text" value={formData.layerName || ''} onChange={e => setFormData({...formData, layerName: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">Sort Order</label><input type="number" value={formData.sortOrder || ''} onChange={e => setFormData({...formData, sortOrder: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
-          <div><label className="block text-xs font-semibold text-slate-700 mb-1">Layer Type</label><input type="text" value={formData.layerType || ''} onChange={e => setFormData({...formData, layerType: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.layerName')}</label><input required type="text" value={formData.layerName || ''} onChange={e => setFormData({...formData, layerName: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.sortOrder')}</label><input type="number" value={formData.sortOrder || ''} onChange={e => setFormData({...formData, sortOrder: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
+          <div><label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.configuration.layerType')}</label><input type="text" value={formData.layerType || ''} onChange={e => setFormData({...formData, layerType: e.target.value})} className="w-full p-2 text-sm border rounded" /></div>
         </>
       );
     }
@@ -123,15 +127,15 @@ export default function Configuration() {
       <div className="flex flex-col md:flex-row md:items-center justify-between bg-white p-5 rounded-xl border border-slate-200 shadow-sm gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Settings className="w-6 h-6 text-blue-600" /> System Configuration
+            <Settings className="w-6 h-6 text-blue-600" /> {t('admin.configuration.title')}
           </h2>
-          <p className="text-xs text-slate-500 font-medium mt-1">Manage Geoserver, IP and Mapping configs (Section 4.2.4)</p>
+          <p className="text-xs text-slate-500 font-medium mt-1">{t('admin.configuration.description')}</p>
         </div>
         <button
           onClick={() => { setShowForm(!showForm); setFormData({}); setEditingId(null); }}
           className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold flex items-center justify-center gap-2"
         >
-          <Plus className="w-4 h-4" /> {showForm ? 'Cancel' : 'Add New'}
+          <Plus className="w-4 h-4" /> {showForm ? t('admin.configuration.cancel') : t('admin.configuration.add')}
         </button>
       </div>
 
@@ -153,7 +157,7 @@ export default function Configuration() {
           {renderFormFields()}
           <div className="md:col-span-2 flex justify-end">
             <button type="submit" className="bg-green-600 hover:bg-green-700 text-white px-5 py-2 rounded font-semibold text-sm">
-              {editingId ? 'Update' : 'Save'}
+              {editingId ? t('admin.configuration.update') : t('admin.configuration.save')}
             </button>
           </div>
         </form>
@@ -164,31 +168,31 @@ export default function Configuration() {
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
             <tr>
-              {activeTab === 'GEOMETRIC_REFERENCE' && <th className="p-4 font-semibold">CRS Name</th>}
+              {activeTab === 'GEOMETRIC_REFERENCE' && <th className="p-4 font-semibold">{t('admin.configuration.crsName')}</th>}
               {activeTab === 'IP_ADDRESS' && (
                 <>
-                  <th className="p-4 font-semibold">Web Service</th>
-                  <th className="p-4 font-semibold">Geo Server</th>
-                  <th className="p-4 font-semibold">Alfresco</th>
-                  <th className="p-4 font-semibold">City Code</th>
+                  <th className="p-4 font-semibold">{t('admin.configuration.webService')}</th>
+                  <th className="p-4 font-semibold">{t('admin.configuration.geoServer')}</th>
+                  <th className="p-4 font-semibold">{t('admin.configuration.alfresco')}</th>
+                  <th className="p-4 font-semibold">{t('admin.configuration.cityCode')}</th>
                 </>
               )}
               {activeTab === 'GEOSERVER' && (
                 <>
-                  <th className="p-4 font-semibold">Host Server</th>
-                  <th className="p-4 font-semibold">Port Number</th>
-                  <th className="p-4 font-semibold">City Code</th>
-                  <th className="p-4 font-semibold">CRS Name</th>
+                  <th className="p-4 font-semibold">{t('admin.configuration.hostServer')}</th>
+                  <th className="p-4 font-semibold">{t('admin.configuration.portNumber')}</th>
+                  <th className="p-4 font-semibold">{t('admin.configuration.cityCode')}</th>
+                  <th className="p-4 font-semibold">{t('admin.configuration.crsName')}</th>
                 </>
               )}
               {activeTab === 'LAYER_TYPE' && (
                 <>
-                  <th className="p-4 font-semibold">Layer Name</th>
-                  <th className="p-4 font-semibold">Sort Order</th>
-                  <th className="p-4 font-semibold">Layer Type</th>
+                  <th className="p-4 font-semibold">{t('admin.configuration.layerName')}</th>
+                  <th className="p-4 font-semibold">{t('admin.configuration.sortOrder')}</th>
+                  <th className="p-4 font-semibold">{t('admin.configuration.layerType')}</th>
                 </>
               )}
-              <th className="p-4 font-semibold text-right">Actions</th>
+              <th className="p-4 font-semibold text-right">{t('admin.configuration.actions')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -220,14 +224,14 @@ export default function Configuration() {
                 )}
                 
                 <td className="p-4 flex justify-end gap-2">
-                  <button onClick={() => handleEdit(config)} className="text-blue-600 hover:bg-blue-50 p-1.5 rounded"><Edit2 className="w-4 h-4" /></button>
-                  <button onClick={() => handleDelete(config.id)} className="text-red-500 hover:bg-red-50 p-1.5 rounded"><Trash2 className="w-4 h-4" /></button>
+                  <button onClick={() => handleEdit(config)} title={t('admin.configuration.edit')} aria-label={t('admin.configuration.edit')} className="text-blue-600 hover:bg-blue-50 p-1.5 rounded"><Edit2 className="w-4 h-4" /></button>
+                  <button onClick={() => handleDelete(config.id)} title={t('admin.configuration.delete')} aria-label={t('admin.configuration.delete')} className="text-red-500 hover:bg-red-50 p-1.5 rounded"><Trash2 className="w-4 h-4" /></button>
                 </td>
               </tr>
             ))}
             {configs.length === 0 && (
               <tr>
-                <td colSpan="6" className="p-8 text-center text-slate-500">No configurations found.</td>
+                <td colSpan="6" className="p-8 text-center text-slate-500">{t('admin.configuration.noConfigurations')}</td>
               </tr>
             )}
           </tbody>

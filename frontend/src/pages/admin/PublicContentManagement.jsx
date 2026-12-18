@@ -16,6 +16,9 @@ import {
   X,
   Save,
 } from 'lucide-react';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { getAdminTranslation } from '../../i18n/translations.admin';
+import { notifyPublicServicesUpdated } from '../../utils/publicContentEvents';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -36,8 +39,6 @@ const initialForms = {
     service_name: '',
     description: '',
     required_documents: '',
-    fee_amount: '',
-    processing_time_hours: '',
   },
   documents: {
     title: '',
@@ -68,6 +69,24 @@ function getDocumentDownloadUrl(item) {
 }
 
 export default function PublicContentManagement() {
+  const { language, t: sharedT } = useLanguage();
+  const t = (key) => getAdminTranslation(language, key) || sharedT(key);
+  const tabLabel = (key) => t(`admin.publicContent.tabs.${key}`);
+  const tabSingular = (key) => t(`admin.publicContent.singular.${key}`);
+  const categoryLabel = (value, fallbackKey) => {
+    const categoryKeys = {
+      NEWS: 'news',
+      REGISTRATION: 'registration',
+      SURVEY: 'survey',
+      NOTICE: 'notice',
+      LEGAL: 'legal',
+      FORM: 'form',
+      GENERAL: 'generalCategory',
+      GUIDELINE: 'guideline',
+    };
+    const categoryKey = categoryKeys[String(value || '').toUpperCase()];
+    return categoryKey ? t(`admin.publicContent.${categoryKey}`) : value || t(`admin.publicContent.${fallbackKey}`);
+  };
   const [activeTab, setActiveTab] = useState('announcements');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -129,7 +148,7 @@ export default function PublicContentManagement() {
           },
         ],
       });
-      toast.error('Unable to load public content. Showing example data.');
+      toast.error(t('admin.publicContent.unableLoad'));
     } finally {
       setLoading(false);
     }
@@ -197,8 +216,6 @@ export default function PublicContentManagement() {
           service_name: item.service_name || item.serviceName || '',
           description: item.description || '',
           required_documents: item.required_documents || item.requiredDocuments || '',
-          fee_amount: item.fee_amount ?? item.feeAmount ?? '',
-          processing_time_hours: item.processing_time_hours ?? item.processingTimeHours ?? '',
         },
       }));
       return;
@@ -230,21 +247,21 @@ export default function PublicContentManagement() {
         ...prev,
         announcements: prev.announcements.map((a) => (a.id === item.id ? data : a)),
       }));
-      toast.success(nextStatus ? 'Announcement published' : 'Announcement moved to draft');
+      toast.success(nextStatus ? t('admin.publicContent.announcementPublished') : t('admin.publicContent.announcementDrafted'));
     } catch (error) {
-      const message = error.response?.data?.message || error.message || 'Unable to update status';
+      const message = error.response?.data?.message || error.message || t('admin.publicContent.unableUpdateStatus');
       toast.error(message);
     }
   };
 
   const handleDelete = async (type, item) => {
     const labelMap = {
-      announcements: 'announcement',
-      services: 'service',
-      documents: 'document',
+      announcements: tabSingular('announcements'),
+      services: tabSingular('services'),
+      documents: tabSingular('documents'),
     };
     const itemName = item.title || item.service_name || item.serviceName || labelMap[type];
-    if (!window.confirm(`Are you sure you want to delete "${itemName}"?`)) {
+    if (!window.confirm(`${t('admin.publicContent.deleteConfirm')} "${itemName}"?`)) {
       return;
     }
 
@@ -254,20 +271,23 @@ export default function PublicContentManagement() {
         ...prev,
         [type]: prev[type].filter((entry) => entry.id !== item.id),
       }));
+      if (type === 'services') {
+        notifyPublicServicesUpdated();
+      }
       if (editing[type] === item.id) {
         resetForm(type);
       }
-      toast.success(`${tabs.find((t) => t.key === type)?.singular} deleted successfully`);
+      toast.success(`${tabSingular(type)} ${t('admin.publicContent.deleteSuccess')}`);
     } catch (error) {
-      const message = error.response?.data?.message || error.message || 'Unknown error';
-      toast.error(`Unable to delete: ${message}`);
+      const message = error.response?.data?.message || error.message || t('admin.publicContent.unknownError');
+      toast.error(`${t('admin.publicContent.unableDelete')} ${message}`);
     }
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     const editingId = editing[activeTab];
-    const singularLabel = tabs.find((tab) => tab.key === activeTab)?.singular || 'Item';
+    const singularLabel = tabSingular(activeTab);
 
     if (activeTab === 'announcements') {
       const payload = {
@@ -277,7 +297,7 @@ export default function PublicContentManagement() {
         is_published: forms.announcements.is_published,
       };
       if (!payload.title || !payload.content) {
-        toast.error('Title and content are required');
+        toast.error(t('admin.publicContent.titleContentRequired'));
         return;
       }
 
@@ -289,19 +309,19 @@ export default function PublicContentManagement() {
             ...prev,
             announcements: prev.announcements.map((a) => (a.id === editingId ? data : a)),
           }));
-          toast.success('Announcement updated successfully');
+          toast.success(t('admin.publicContent.announcementUpdated'));
         } else {
           const { data } = await API.post('/public/admin/announcements', payload);
           setPublicContent((prev) => ({
             ...prev,
             announcements: [data, ...prev.announcements],
           }));
-          toast.success('Announcement saved successfully');
+          toast.success(t('admin.publicContent.announcementSaved'));
         }
         resetForm('announcements');
       } catch (error) {
-        const message = error.response?.data?.message || error.message || 'Unknown error';
-        toast.error(`Unable to save: ${message}`);
+        const message = error.response?.data?.message || error.message || t('admin.publicContent.unknownError');
+        toast.error(`${t('admin.publicContent.unableSave')} ${message}`);
       } finally {
         setSubmitting(false);
       }
@@ -313,12 +333,9 @@ export default function PublicContentManagement() {
         service_name: forms.services.service_name.trim(),
         description: forms.services.description,
         required_documents: forms.services.required_documents,
-        fee_amount: forms.services.fee_amount === '' ? 0 : Number(forms.services.fee_amount),
-        processing_time_hours:
-          forms.services.processing_time_hours === '' ? 0 : Number(forms.services.processing_time_hours),
       };
       if (!payload.service_name) {
-        toast.error('Service name is required');
+        toast.error(t('admin.publicContent.serviceNameRequired'));
         return;
       }
 
@@ -330,19 +347,20 @@ export default function PublicContentManagement() {
             ...prev,
             services: prev.services.map((s) => (s.id === editingId ? data : s)),
           }));
-          toast.success('Service updated successfully');
+          toast.success(t('admin.publicContent.serviceUpdated'));
         } else {
           const { data } = await API.post('/public/admin/services', payload);
           setPublicContent((prev) => ({
             ...prev,
             services: [data, ...prev.services],
           }));
-          toast.success('Service saved successfully');
+          toast.success(t('admin.publicContent.serviceSaved'));
         }
+        notifyPublicServicesUpdated();
         resetForm('services');
       } catch (error) {
-        const message = error.response?.data?.message || error.message || 'Unknown error';
-        toast.error(`Unable to save: ${message}`);
+        const message = error.response?.data?.message || error.message || t('admin.publicContent.unknownError');
+        toast.error(`${t('admin.publicContent.unableSave')} ${message}`);
       } finally {
         setSubmitting(false);
       }
@@ -351,12 +369,12 @@ export default function PublicContentManagement() {
 
     // Documents tab (multipart file upload)
     if (!forms.documents.title.trim()) {
-      toast.error('Document title is required');
+      toast.error(t('admin.publicContent.documentTitleRequired'));
       return;
     }
 
     if (!editingId && !selectedFile) {
-      toast.error('Please select a document file to upload');
+      toast.error(t('admin.publicContent.selectFileRequired'));
       return;
     }
 
@@ -378,7 +396,7 @@ export default function PublicContentManagement() {
           ...prev,
           documents: prev.documents.map((d) => (d.id === editingId ? data : d)),
         }));
-        toast.success(`${singularLabel} updated successfully`);
+        toast.success(t('admin.publicContent.documentUpdated'));
       } else {
         const { data } = await API.post('/public/admin/documents', formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
@@ -387,13 +405,13 @@ export default function PublicContentManagement() {
           ...prev,
           documents: [data, ...prev.documents],
         }));
-        toast.success(`${singularLabel} uploaded successfully`);
+        toast.success(`${singularLabel} ${t('admin.publicContent.uploadedSuccessfully')}`);
       }
       resetForm('documents');
     } catch (error) {
-      const message = error.response?.data?.message || error.message || 'Unknown error';
+      const message = error.response?.data?.message || error.message || t('admin.publicContent.unknownError');
       console.error('Unable to save document:', error);
-      toast.error(`Unable to save: ${message}`);
+      toast.error(`${t('admin.publicContent.unableSave')} ${message}`);
     } finally {
       setSubmitting(false);
     }
@@ -408,18 +426,18 @@ export default function PublicContentManagement() {
           <table className="min-w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-50 text-slate-600">
-                <th className="p-3">Title</th>
-                <th className="p-3">Category</th>
-                <th className="p-3">Status</th>
-                <th className="p-3">Published</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="p-3">{t('admin.publicContent.titleLabel')}</th>
+                <th className="p-3">{t('admin.publicContent.category')}</th>
+                <th className="p-3">{t('admin.publicContent.status')}</th>
+                <th className="p-3">{t('admin.publicContent.published')}</th>
+                <th className="p-3 text-right">{t('admin.publicContent.actions')}</th>
               </tr>
             </thead>
             <tbody>
               {items.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="p-6 text-center text-slate-500">
-                    No announcements yet.
+                    {t('admin.publicContent.noAnnouncements')}
                   </td>
                 </tr>
               ) : (
@@ -431,7 +449,7 @@ export default function PublicContentManagement() {
                     }`}
                   >
                     <td className="p-3 font-bold text-slate-900">{item.title}</td>
-                    <td className="p-3">{item.category || 'NEWS'}</td>
+                    <td className="p-3">{categoryLabel(item.category || 'NEWS', 'news')}</td>
                     <td className="p-3">
                       <span
                         className={`px-2 py-0.5 rounded font-semibold ${
@@ -440,18 +458,19 @@ export default function PublicContentManagement() {
                             : 'bg-slate-200 text-slate-600'
                         }`}
                       >
-                        {item.is_published ? 'Visible' : 'Draft'}
+                        {item.is_published ? t('admin.publicContent.visible') : t('admin.publicContent.draft')}
                       </span>
                     </td>
                     <td className="p-3">
-                      {item.published_at ? new Date(item.published_at).toLocaleDateString() : 'Today'}
+                      {item.published_at ? new Date(item.published_at).toLocaleDateString() : t('admin.publicContent.today')}
                     </td>
                     <td className="p-3">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleToggleAnnouncementStatus(item)}
-                          title={item.is_published ? 'Move to Draft' : 'Publish'}
+                          title={item.is_published ? t('admin.publicContent.moveToDraft') : t('admin.publicContent.publish')}
+                          aria-label={item.is_published ? t('admin.publicContent.moveToDraft') : t('admin.publicContent.publish')}
                           className={`p-1.5 rounded transition ${
                             item.is_published
                               ? 'text-amber-600 hover:bg-amber-50'
@@ -463,7 +482,8 @@ export default function PublicContentManagement() {
                         <button
                           type="button"
                           onClick={() => handleEdit('announcements', item)}
-                          title="Edit Announcement"
+                          title={t('admin.publicContent.editAnnouncement')}
+                          aria-label={t('admin.publicContent.editAnnouncement')}
                           className="p-1.5 rounded text-blue-600 hover:bg-blue-50 transition"
                         >
                           <Edit2 className="w-4 h-4" />
@@ -471,7 +491,8 @@ export default function PublicContentManagement() {
                         <button
                           type="button"
                           onClick={() => handleDelete('announcements', item)}
-                          title="Delete Announcement"
+                          title={t('admin.publicContent.deleteAnnouncement')}
+                          aria-label={t('admin.publicContent.deleteAnnouncement')}
                           className="p-1.5 rounded text-red-600 hover:bg-red-50 transition"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -493,18 +514,16 @@ export default function PublicContentManagement() {
           <table className="min-w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-50 text-slate-600">
-                <th className="p-3">Service</th>
-                <th className="p-3">Fee</th>
-                <th className="p-3">Processing Time</th>
-                <th className="p-3">Required Documents</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="p-3">{t('admin.publicContent.service')}</th>
+                <th className="p-3">{t('admin.publicContent.requiredDocuments')}</th>
+                <th className="p-3 text-right">{t('admin.publicContent.actions')}</th>
               </tr>
             </thead>
             <tbody>
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="p-6 text-center text-slate-500">
-                    No services yet.
+                  <td colSpan={3} className="p-6 text-center text-slate-500">
+                    {t('admin.publicContent.noServices')}
                   </td>
                 </tr>
               ) : (
@@ -516,21 +535,14 @@ export default function PublicContentManagement() {
                     }`}
                   >
                     <td className="p-3 font-bold text-slate-900">{item.service_name || item.serviceName}</td>
-                    <td className="p-3">
-                      {item.fee_amount || item.feeAmount ? `ETB ${item.fee_amount || item.feeAmount}` : 'ETB 0'}
-                    </td>
-                    <td className="p-3">
-                      {item.processing_time_hours || item.processingTimeHours
-                        ? `${item.processing_time_hours || item.processingTimeHours} hrs`
-                        : 'N/A'}
-                    </td>
-                    <td className="p-3">{item.required_documents || item.requiredDocuments || 'N/A'}</td>
+                    <td className="p-3">{item.required_documents || item.requiredDocuments || t('admin.publicContent.notAvailable')}</td>
                     <td className="p-3">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleEdit('services', item)}
-                          title="Edit Service"
+                          title={t('admin.publicContent.editService')}
+                          aria-label={t('admin.publicContent.editService')}
                           className="p-1.5 rounded text-blue-600 hover:bg-blue-50 transition"
                         >
                           <Edit2 className="w-4 h-4" />
@@ -538,7 +550,8 @@ export default function PublicContentManagement() {
                         <button
                           type="button"
                           onClick={() => handleDelete('services', item)}
-                          title="Delete Service"
+                          title={t('admin.publicContent.deleteService')}
+                          aria-label={t('admin.publicContent.deleteService')}
                           className="p-1.5 rounded text-red-600 hover:bg-red-50 transition"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -559,17 +572,17 @@ export default function PublicContentManagement() {
         <table className="min-w-full text-left text-xs border-collapse">
           <thead>
             <tr className="bg-slate-50 text-slate-600">
-              <th className="p-3">Title</th>
-              <th className="p-3">Category</th>
-              <th className="p-3">File</th>
-              <th className="p-3 text-right">Actions</th>
+              <th className="p-3">{t('admin.publicContent.titleLabel')}</th>
+              <th className="p-3">{t('admin.publicContent.category')}</th>
+              <th className="p-3">{t('admin.publicContent.file')}</th>
+              <th className="p-3 text-right">{t('admin.publicContent.actions')}</th>
             </tr>
           </thead>
           <tbody>
             {items.length === 0 ? (
               <tr>
                 <td colSpan={4} className="p-6 text-center text-slate-500">
-                  No documents uploaded yet.
+                  {t('admin.publicContent.noDocuments')}
                 </td>
               </tr>
             ) : (
@@ -583,10 +596,10 @@ export default function PublicContentManagement() {
                     }`}
                   >
                     <td className="p-3 font-bold text-slate-900">{item.title}</td>
-                    <td className="p-3">{item.document_category || item.documentCategory || 'GENERAL'}</td>
+                    <td className="p-3">{categoryLabel(item.document_category || item.documentCategory || 'GENERAL', 'generalCategory')}</td>
                     <td className="p-3">
                       <div className="font-medium text-slate-700">
-                        {item.file_name || item.fileName || 'Document'}
+                        {item.file_name || item.fileName || t('admin.publicContent.documentTitle')}
                       </div>
                       {(item.file_size || item.mime_type) && (
                         <div className="text-[11px] text-slate-400">
@@ -601,7 +614,8 @@ export default function PublicContentManagement() {
                             href={downloadUrl}
                             target="_blank"
                             rel="noreferrer"
-                            title="Download Document"
+                            title={t('admin.publicContent.downloadDocument')}
+                            aria-label={t('admin.publicContent.downloadDocument')}
                             className="p-1.5 rounded text-emerald-700 hover:bg-emerald-50 transition"
                           >
                             <Download className="w-4 h-4" />
@@ -610,7 +624,8 @@ export default function PublicContentManagement() {
                         <button
                           type="button"
                           onClick={() => handleEdit('documents', item)}
-                          title="Edit Document"
+                          title={t('admin.publicContent.editDocument')}
+                          aria-label={t('admin.publicContent.editDocument')}
                           className="p-1.5 rounded text-blue-600 hover:bg-blue-50 transition"
                         >
                           <Edit2 className="w-4 h-4" />
@@ -618,7 +633,8 @@ export default function PublicContentManagement() {
                         <button
                           type="button"
                           onClick={() => handleDelete('documents', item)}
-                          title="Delete Document"
+                          title={t('admin.publicContent.deleteDocument')}
+                          aria-label={t('admin.publicContent.deleteDocument')}
                           className="p-1.5 rounded text-red-600 hover:bg-red-50 transition"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -642,35 +658,35 @@ export default function PublicContentManagement() {
       return (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Title</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.publicContent.titleLabel')}</label>
             <input
               value={forms.announcements.title}
               onChange={(e) => updateForm('announcements', 'title', e.target.value)}
               className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-xs"
-              placeholder="Announcement title"
+              placeholder={t('admin.publicContent.announcementTitlePlaceholder')}
               required
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.publicContent.category')}</label>
             <select
               value={forms.announcements.category}
               onChange={(e) => updateForm('announcements', 'category', e.target.value)}
               className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-xs"
             >
-              <option value="NEWS">News</option>
-              <option value="REGISTRATION">Registration</option>
-              <option value="SURVEY">Survey</option>
-              <option value="NOTICE">Notice</option>
+              <option value="NEWS">{t('admin.publicContent.news')}</option>
+              <option value="REGISTRATION">{t('admin.publicContent.registration')}</option>
+              <option value="SURVEY">{t('admin.publicContent.survey')}</option>
+              <option value="NOTICE">{t('admin.publicContent.notice')}</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Content</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.publicContent.content')}</label>
             <textarea
               value={forms.announcements.content}
               onChange={(e) => updateForm('announcements', 'content', e.target.value)}
               className="w-full p-2.5 border border-slate-300 rounded-lg h-28 bg-white text-xs"
-              placeholder="Write the public announcement here"
+              placeholder={t('admin.publicContent.announcementPlaceholder')}
               required
             />
           </div>
@@ -680,7 +696,7 @@ export default function PublicContentManagement() {
               checked={forms.announcements.is_published}
               onChange={(e) => updateForm('announcements', 'is_published', e.target.checked)}
             />
-            Publish for public view
+            {t('admin.publicContent.publishPublic')}
           </label>
           <div className="flex gap-2">
             {isEditing && (
@@ -689,7 +705,7 @@ export default function PublicContentManagement() {
                 onClick={() => resetForm('announcements')}
                 className="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg font-semibold text-xs"
               >
-                Cancel
+                {t('admin.publicContent.cancel')}
               </button>
             )}
             <button
@@ -698,7 +714,7 @@ export default function PublicContentManagement() {
               className="flex-1 bg-blue-900 hover:bg-blue-800 disabled:opacity-60 text-white py-2.5 rounded-lg font-semibold text-xs flex justify-center items-center gap-2"
             >
               {isEditing ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-              {isEditing ? 'Update Announcement' : 'Add Announcement'}
+              {isEditing ? t('admin.publicContent.updateAnnouncement') : t('admin.publicContent.addAnnouncement')}
             </button>
           </div>
         </form>
@@ -709,54 +725,32 @@ export default function PublicContentManagement() {
       return (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Service Name</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.publicContent.serviceName')}</label>
             <input
               value={forms.services.service_name}
               onChange={(e) => updateForm('services', 'service_name', e.target.value)}
               className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-xs"
-              placeholder="First Registration of Real Property"
+              placeholder={t('admin.publicContent.serviceNamePlaceholder')}
               required
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Description</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.publicContent.descriptionLabel')}</label>
             <textarea
               value={forms.services.description}
               onChange={(e) => updateForm('services', 'description', e.target.value)}
               className="w-full p-2.5 border border-slate-300 rounded-lg h-24 bg-white text-xs"
-              placeholder="Service summary"
+              placeholder={t('admin.publicContent.serviceSummary')}
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Required Documents</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.publicContent.requiredDocs')}</label>
             <input
               value={forms.services.required_documents}
               onChange={(e) => updateForm('services', 'required_documents', e.target.value)}
               className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-xs"
-              placeholder="Kebele ID, Adjudication Certificate"
+              placeholder={t('admin.publicContent.requiredDocsPlaceholder')}
             />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Fee (ETB)</label>
-              <input
-                type="number"
-                value={forms.services.fee_amount}
-                onChange={(e) => updateForm('services', 'fee_amount', e.target.value)}
-                className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-xs"
-                placeholder="500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Processing Time (hrs)</label>
-              <input
-                type="number"
-                value={forms.services.processing_time_hours}
-                onChange={(e) => updateForm('services', 'processing_time_hours', e.target.value)}
-                className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-xs"
-                placeholder="120"
-              />
-            </div>
           </div>
           <div className="flex gap-2">
             {isEditing && (
@@ -765,7 +759,7 @@ export default function PublicContentManagement() {
                 onClick={() => resetForm('services')}
                 className="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg font-semibold text-xs"
               >
-                Cancel
+                {t('admin.publicContent.cancel')}
               </button>
             )}
             <button
@@ -774,7 +768,7 @@ export default function PublicContentManagement() {
               className="flex-1 bg-blue-900 hover:bg-blue-800 disabled:opacity-60 text-white py-2.5 rounded-lg font-semibold text-xs flex justify-center items-center gap-2"
             >
               {isEditing ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-              {isEditing ? 'Update Service' : 'Add Service'}
+              {isEditing ? t('admin.publicContent.updateService') : t('admin.publicContent.addService')}
             </button>
           </div>
         </form>
@@ -784,40 +778,40 @@ export default function PublicContentManagement() {
     return (
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Document Title</label>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.publicContent.documentTitle')}</label>
           <input
             value={forms.documents.title}
             onChange={(e) => updateForm('documents', 'title', e.target.value)}
             className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-xs"
-            placeholder="Land Registration Regulation 324/2014"
+            placeholder={t('admin.publicContent.documentTitlePlaceholder')}
             required
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Document Category</label>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.publicContent.documentCategory')}</label>
           <select
             value={forms.documents.document_category}
             onChange={(e) => updateForm('documents', 'document_category', e.target.value)}
             className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-xs"
           >
-            <option value="LEGAL">Legal</option>
-            <option value="FORM">Form</option>
-            <option value="GENERAL">General</option>
-            <option value="GUIDELINE">Guideline</option>
+            <option value="LEGAL">{t('admin.publicContent.legal')}</option>
+            <option value="FORM">{t('admin.publicContent.form')}</option>
+            <option value="GENERAL">{t('admin.publicContent.generalCategory')}</option>
+            <option value="GUIDELINE">{t('admin.publicContent.guideline')}</option>
           </select>
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Description</label>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">{t('admin.publicContent.descriptionLabel')}</label>
           <textarea
             value={forms.documents.description}
             onChange={(e) => updateForm('documents', 'description', e.target.value)}
             className="w-full p-2.5 border border-slate-300 rounded-lg h-20 bg-white text-xs"
-            placeholder="Optional document summary"
+            placeholder={t('admin.publicContent.documentSummary')}
           />
         </div>
         <div>
           <label className="block text-xs font-semibold text-slate-700 mb-1">
-            Upload Document File {isEditing ? '(Optional replacement)' : '*'}
+            {t('admin.publicContent.uploadFile')} {isEditing ? t('admin.publicContent.optionalReplacement') : '*'}
           </label>
           <input
             ref={fileInputRef}
@@ -833,10 +827,10 @@ export default function PublicContentManagement() {
           >
             <Upload className="w-6 h-6 text-blue-600 mb-1.5" />
             <span className="text-xs font-semibold text-slate-700">
-              {selectedFile ? 'Click to change selected file' : 'Click to select a file from your device'}
+              {selectedFile ? t('admin.publicContent.changeFile') : t('admin.publicContent.selectFile')}
             </span>
             <span className="text-[11px] text-slate-400 mt-0.5">
-              PDF, DOC, DOCX, XLS, XLSX, JPG, PNG, TXT (max 50MB)
+              {t('admin.publicContent.fileTypes')}
             </span>
           </label>
 
@@ -845,13 +839,14 @@ export default function PublicContentManagement() {
               <div className="min-w-0">
                 <div className="font-semibold text-blue-950 truncate">{selectedFile.name}</div>
                 <div className="text-[11px] text-blue-700">
-                  {[formatFileSize(selectedFile.size), selectedFile.type || 'Unknown type'].filter(Boolean).join(' • ')}
+                  {[formatFileSize(selectedFile.size), selectedFile.type || t('admin.publicContent.unknownType')].filter(Boolean).join(' • ')}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={handleClearFile}
-                title="Remove selected file"
+                title={t('admin.publicContent.removeFile')}
+                aria-label={t('admin.publicContent.removeFile')}
                 className="p-1 text-blue-700 hover:bg-blue-100 rounded"
               >
                 <X className="w-4 h-4" />
@@ -861,7 +856,7 @@ export default function PublicContentManagement() {
 
           {!selectedFile && isEditing && forms.documents.existingFileName && (
             <div className="mt-2 p-2.5 bg-slate-100 border border-slate-200 rounded-lg text-xs text-slate-700">
-              Current file: <span className="font-semibold">{forms.documents.existingFileName}</span>
+              {t('admin.publicContent.currentFile')} <span className="font-semibold">{forms.documents.existingFileName}</span>
             </div>
           )}
         </div>
@@ -872,7 +867,7 @@ export default function PublicContentManagement() {
               onClick={() => resetForm('documents')}
               className="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg font-semibold text-xs"
             >
-              Cancel
+              {t('admin.publicContent.cancel')}
             </button>
           )}
           <button
@@ -881,14 +876,13 @@ export default function PublicContentManagement() {
             className="flex-1 bg-blue-900 hover:bg-blue-800 disabled:opacity-60 text-white py-2.5 rounded-lg font-semibold text-xs flex justify-center items-center gap-2"
           >
             {isEditing ? <Save className="w-4 h-4" /> : <Upload className="w-4 h-4" />}
-            {isEditing ? 'Update Document' : 'Upload Document'}
+            {isEditing ? t('admin.publicContent.updateDocument') : t('admin.publicContent.uploadDocument')}
           </button>
         </div>
       </form>
     );
   };
 
-  const currentTabMeta = tabs.find((tab) => tab.key === activeTab);
   const isEditingCurrent = Boolean(editing[activeTab]);
 
   return (
@@ -896,10 +890,10 @@ export default function PublicContentManagement() {
       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Globe className="w-6 h-6 text-blue-600" /> Public Content Management
+            <Globe className="w-6 h-6 text-blue-600" /> {t('admin.publicContent.title')}
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            Manage the public pages for announcements, services, and downloadable documents.
+            {t('admin.publicContent.description')}
           </p>
         </div>
       </div>
@@ -919,7 +913,7 @@ export default function PublicContentManagement() {
                 }`}
               >
                 <Icon className="w-4 h-4" />
-                {tab.label}
+                {tabLabel(tab.key)}
               </button>
             );
           })}
@@ -928,11 +922,11 @@ export default function PublicContentManagement() {
         <div className="grid grid-cols-1 xl:grid-cols-[1.3fr_0.7fr] gap-6">
           <div className="overflow-hidden border border-slate-200 rounded-xl">
             <div className="bg-slate-50 p-3 border-b border-slate-200 text-xs font-bold text-slate-700 uppercase tracking-wide">
-              {currentTabMeta?.label} List
+              {tabLabel(activeTab)} {t('admin.publicContent.list')}
             </div>
             <div className="p-4">
               {loading ? (
-                <div className="text-sm text-slate-500">Loading public content...</div>
+                <div className="text-sm text-slate-500">{t('admin.publicContent.loading')}</div>
               ) : (
                 renderTable()
               )}
@@ -941,7 +935,7 @@ export default function PublicContentManagement() {
 
           <div className="border border-slate-200 rounded-xl p-4 bg-slate-50">
             <div className="mb-4 text-xs font-bold uppercase tracking-wide text-slate-700">
-              {isEditingCurrent ? `Edit ${currentTabMeta?.singular}` : `Add New ${currentTabMeta?.singular}`}
+              {isEditingCurrent ? `${t('admin.publicContent.edit')} ${tabSingular(activeTab)}` : `${t('admin.publicContent.add')} ${tabSingular(activeTab)}`}
             </div>
             {renderForm()}
           </div>

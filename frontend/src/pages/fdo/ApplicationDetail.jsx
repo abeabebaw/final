@@ -5,6 +5,8 @@ import StatusBadge from '../../components/StatusBadge';
 import toast from 'react-hot-toast';
 import { Printer, XCircle, FileText, ListChecks, Map, Plus, Trash2, Save, Upload, Eye, Download, ExternalLink } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { createWorkflowTranslator } from '../../i18n/translations.workflow';
 
 const TXN_TYPES = {
   FIRST_REGISTRATION: ['REGISTRATION_OF_LEASEHOLD','REGISTRATION_OF_OLD_POSSESSION','REGISTRATION_OF_URBAN_FARM','REGISTRATION_OF_LANDHOLDING_NO_USERIGHT'],
@@ -26,6 +28,8 @@ export default function ApplicationDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { language, t: sharedT } = useLanguage();
+  const t = createWorkflowTranslator(language, sharedT);
   const [app, setApp] = useState(null);
   const [showReject, setShowReject] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
@@ -101,19 +105,19 @@ export default function ApplicationDetail() {
 
   const handleReject = async () => {
     if (!rejectReason.trim()) {
-      toast.error('Please provide a rejection reason');
+      toast.error(t('workflow.pleaseProvideRejectionReason'));
       return;
     }
     
     setIsRejecting(true);
     try {
       await API.post(`/applications/${id}/reject`, { reason: rejectReason });
-      toast.success('Application rejected');
+      toast.success(t('workflow.applicationRejectedToast'));
       setShowReject(false);
       setRejectReason('');
       fetchApp();
     } catch (e) {
-      toast.error(e.response?.data?.message || 'Failed to reject');
+      toast.error(e.response?.data?.message || t('workflow.failedReject'));
     } finally {
       setIsRejecting(false);
     }
@@ -121,19 +125,19 @@ export default function ApplicationDetail() {
 
   const handleCreateTxn = async () => {
     if (!txnType) {
-      toast.error('Please select a transaction type');
+      toast.error(t('workflow.pleaseSelectTransactionType'));
       return;
     }
 
     setIsCreatingTxn(true);
     try {
       await API.post('/transactions', { application_id: id, transaction_type: txnType, parcel_id: app.parcel_id });
-      toast.success('Transaction created');
+      toast.success(t('workflow.transactionCreated'));
       setShowTxn(false);
       setTxnType('');
       fetchApp();
     } catch (e) {
-      toast.error(e.response?.data?.message || 'Failed to create transaction');
+      toast.error(e.response?.data?.message || t('workflow.failedCreateTransaction'));
     } finally {
       setIsCreatingTxn(false);
     }
@@ -147,12 +151,12 @@ export default function ApplicationDetail() {
   // Digitization functions
   const handleSaveParcelData = async () => {
     if (!app.parcel?.id) {
-      toast.error('Parcel not found');
+      toast.error(t('workflow.parcelNotFound'));
       return;
     }
 
     if (!parcelData.areaSqm || parseFloat(parcelData.areaSqm) <= 0) {
-      toast.error('Please provide a valid area in square meters');
+      toast.error(t('workflow.validAreaRequired'));
       return;
     }
 
@@ -164,10 +168,10 @@ export default function ApplicationDetail() {
         land_use: parcelData.landUse,
       });
       
-      toast.success('Parcel data updated successfully');
+      toast.success(t('workflow.parcelDataUpdated'));
       fetchApp();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to update parcel data');
+      toast.error(err.response?.data?.message || t('workflow.failedUpdateParcel'));
     } finally {
       setIsSavingParcel(false);
     }
@@ -175,7 +179,7 @@ export default function ApplicationDetail() {
 
   const handleAddBorderPoint = async () => {
     if (!app.parcel?.id || !newPoint.pointNumber || !newPoint.latitude || !newPoint.longitude) {
-      toast.error('Please fill all point fields');
+      toast.error(t('workflow.fillAllPointFields'));
       return;
     }
 
@@ -189,11 +193,11 @@ export default function ApplicationDetail() {
         geometry_wkt: geometryWkt,
       });
       
-      toast.success('Border point added');
+      toast.success(t('workflow.borderPointAdded'));
       setNewPoint({ pointNumber: '', latitude: '', longitude: '' });
       loadSpatialData(app.parcel.id);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to add border point');
+      toast.error(err.response?.data?.message || t('workflow.failedAddBorderPoint'));
     } finally {
       setIsAddingPoint(false);
     }
@@ -203,10 +207,10 @@ export default function ApplicationDetail() {
     setDeletingPointId(pointId);
     try {
       await API.delete(`/border-points/${pointId}`);
-      toast.success('Border point deleted');
+      toast.success(t('workflow.borderPointDeleted'));
       loadSpatialData(app.parcel.id);
     } catch (err) {
-      toast.error('Failed to delete border point');
+      toast.error(t('workflow.failedDeleteBorderPoint'));
     } finally {
       setDeletingPointId(null);
     }
@@ -214,7 +218,7 @@ export default function ApplicationDetail() {
 
   const handleAddBoundaryLine = async () => {
     if (!app.parcel?.id || !newLine.lineNumber) {
-      toast.error('Please fill required line fields');
+      toast.error(t('workflow.fillRequiredLineFields'));
       return;
     }
 
@@ -226,11 +230,11 @@ export default function ApplicationDetail() {
         length_m: parseFloat(newLine.lengthM) || null
       });
       
-      toast.success('Boundary line added');
+      toast.success(t('workflow.boundaryLineAdded'));
       setNewLine({ lineNumber: '', lengthM: '' });
       loadSpatialData(app.parcel.id);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to add boundary line');
+      toast.error(err.response?.data?.message || t('workflow.failedAddBoundaryLine'));
     } finally {
       setIsAddingLine(false);
     }
@@ -240,10 +244,10 @@ export default function ApplicationDetail() {
     setDeletingLineId(lineId);
     try {
       await API.delete(`/boundary-lines/${lineId}`);
-      toast.success('Boundary line deleted');
+      toast.success(t('workflow.boundaryLineDeleted'));
       loadSpatialData(app.parcel.id);
     } catch (err) {
-      toast.error('Failed to delete boundary line');
+      toast.error(t('workflow.failedDeleteBoundaryLine'));
     } finally {
       setDeletingLineId(null);
     }
@@ -254,12 +258,12 @@ export default function ApplicationDetail() {
     e.preventDefault();
     
     if (!uploadData.file) {
-      toast.error('Please select a file');
+      toast.error(t('workflow.selectFile'));
       return;
     }
 
     if (!uploadData.document_type) {
-      toast.error('Please provide a document type');
+      toast.error(t('workflow.documentTypeRequiredToast'));
       return;
     }
 
@@ -279,7 +283,7 @@ export default function ApplicationDetail() {
         }
       });
 
-      toast.success('Document uploaded successfully');
+      toast.success(t('workflow.documentUploaded'));
       setShowUploadModal(false);
       setUploadData({
         category: 'APPLICANT',
@@ -290,7 +294,7 @@ export default function ApplicationDetail() {
       });
       fetchApp();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to upload document');
+      toast.error(err.response?.data?.message || t('workflow.failedUploadDocument'));
     } finally {
       setIsUploading(false);
     }
@@ -301,17 +305,17 @@ export default function ApplicationDetail() {
     window.open(`/api/documents/${d.id}/download?token=${token}`, '_blank');
   };
 
-  if (!app) return <div>Loading...</div>;
+  if (!app) return <div>{t('workflow.loading')}</div>;
 
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-        <h2 style={{ margin: 0 }}>Application {app.application_number}</h2>
+        <h2 style={{ margin: 0 }}>{t('workflow.application')} {app.application_number}</h2>
         <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
           {app.status === 'SUBMITTED' && (
             <>
-              <button className="btn btn-primary" onClick={openTransactionModal}><ListChecks size={16} /> New Transaction</button>
-              <button className="btn btn-danger" onClick={() => navigate(`/applications/${id}/reject`)}><XCircle size={16} /> Reject</button>
+              <button className="btn btn-primary" onClick={openTransactionModal}><ListChecks size={16} /> {t('workflow.newTransaction')}</button>
+              <button className="btn btn-danger" onClick={() => navigate(`/applications/${id}/reject`)}><XCircle size={16} /> {t('workflow.reject')}</button>
             </>
           )}
           {app.transactions?.length > 0 && (
@@ -319,44 +323,56 @@ export default function ApplicationDetail() {
               className="btn btn-success"
               onClick={() => navigate(`/applications/${id}/receipt/${app.status === 'FINISHED' ? 'return' : 'acknowledgment'}`)}
             >
-              <Printer size={16} /> {app.status === 'FINISHED' ? 'Print Return Receipt' : 'Print Receipt'}
+              <Printer size={16} /> {app.status === 'FINISHED' ? t('workflow.printReturnReceipt') : t('workflow.printReceipt')}
             </button>
           )}
         </div>
       </div>
 
       <div className="card">
-        <h3 style={{ marginBottom: '1rem' }}>Application Information</h3>
+        <h3 style={{ marginBottom: '1rem' }}>{t('workflow.applicationInformation')}</h3>
         <div className="grid grid-2">
-          <div><strong>Type:</strong> {(app.application_type || app.applicationType || '')?.replace(/_/g,' ')}</div>
-          <div><strong>Status:</strong> <StatusBadge status={app.status} /></div>
-          <div><strong>Parcel Code:</strong> <span className="font-mono font-bold text-blue-900">{app.parcel_code || app.parcel?.parcelCode || app.parcel?.parcel_code || app.parcel_id || 'PRC-AUTO-GEN'}</span></div>
-          <div><strong>Applicant:</strong> {app.applicant_name || app.applicantName || 'N/A'}</div>
-          <div><strong>Applicant Type:</strong> {app.applicant_type || app.applicantType || 'LANDHOLDER'}</div>
-          <div><strong>Phone:</strong> {app.applicant_phone || app.applicantPhone || app.submitter?.phone || app.applicant?.phone || '+251 91 123 4567'}</div>
-          <div><strong>Email:</strong> {app.applicant_email || app.applicantEmail || app.submitter?.email || '-'}</div>
-          <div><strong>Address:</strong> {app.applicant_address || app.applicantAddress || app.applicant?.address || '-'}</div>
-          <div><strong>Submitted:</strong> {new Date(app.submitted_at || app.submittedAt || app.createdAt || app.created_at || Date.now()).toLocaleString()}</div>
-          <div><strong>Description:</strong> {app.description || '-'}</div>
+          <div><strong>{t('workflow.valueType')}</strong> {(() => {
+            const value = app.application_type || app.applicationType || '';
+            const translated = t(`workflow.applicationTypes.${value}`);
+            return translated === `workflow.applicationTypes.${value}` ? value.replace(/_/g, ' ') : translated;
+          })()}</div>
+          <div><strong>{t('workflow.statusLabel')}</strong> <StatusBadge status={app.status} /></div>
+          <div><strong>{t('workflow.parcelCode')}</strong> <span className="font-mono font-bold text-blue-900">{app.parcel_code || app.parcel?.parcelCode || app.parcel?.parcel_code || app.parcel_id || 'PRC-AUTO-GEN'}</span></div>
+          <div><strong>{t('workflow.applicant')}</strong> {app.applicant_name || app.applicantName || t('workflow.commonNA')}</div>
+          <div><strong>{t('workflow.applicantType')}</strong> {(() => {
+            const value = app.applicant_type || app.applicantType || 'LANDHOLDER';
+            const translated = t(`workflow.applicantTypes.${value}`);
+            return translated === `workflow.applicantTypes.${value}` ? value : translated;
+          })()}</div>
+          <div><strong>{t('workflow.phone')}</strong> {app.applicant_phone || app.applicantPhone || app.submitter?.phone || app.applicant?.phone || '+251 91 123 4567'}</div>
+          <div><strong>{t('workflow.email')}</strong> {app.applicant_email || app.applicantEmail || app.submitter?.email || '-'}</div>
+          <div><strong>{t('workflow.address')}</strong> {app.applicant_address || app.applicantAddress || app.applicant?.address || '-'}</div>
+          <div><strong>{t('workflow.submitted')}</strong> {new Date(app.submitted_at || app.submittedAt || app.createdAt || app.created_at || Date.now()).toLocaleString()}</div>
+          <div><strong>{t('workflow.descriptionColon')}</strong> {app.description || '-'}</div>
         </div>
       </div>
 
       <div className="card">
-        <h3 style={{ marginBottom: '1rem' }}>Transactions</h3>
+        <h3 style={{ marginBottom: '1rem' }}>{t('workflow.transactions')}</h3>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ minWidth: '100%' }}>
-            <thead><tr><th>Txn Number</th><th>Type</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+            <thead><tr><th>{t('workflow.txnNumber')}</th><th>{t('workflow.transactionTypeShort')}</th><th>{t('workflow.status')}</th><th>{t('workflow.created')}</th><th>{t('workflow.actionsTitle')}</th></tr></thead>
             <tbody>
-              {app.transactions?.map(t => (
-                <tr key={t.id}>
-                  <td>{t.transaction_number}</td>
-                  <td>{t.transaction_type?.replace(/_/g,' ')}</td>
-                  <td><StatusBadge status={t.status} /></td>
-                  <td>{new Date(t.created_at).toLocaleDateString()}</td>
-                  <td><button className="btn btn-primary btn-sm" onClick={() => navigate('/transactions')}>View</button></td>
+              {app.transactions?.map(txn => (
+                <tr key={txn.id}>
+                  <td>{txn.transaction_number}</td>
+                  <td>{(() => {
+                    const value = txn.transaction_type || '';
+                    const translated = t(`workflow.transactionTypes.${value}`);
+                    return translated === `workflow.transactionTypes.${value}` ? value.replace(/_/g, ' ') : translated;
+                  })()}</td>
+                  <td><StatusBadge status={txn.status} /></td>
+                  <td>{new Date(txn.created_at).toLocaleDateString()}</td>
+                  <td><button className="btn btn-primary btn-sm" onClick={() => navigate('/transactions')}>{t('workflow.view')}</button></td>
                 </tr>
               ))}
-              {(!app.transactions || app.transactions.length === 0) && <tr><td colSpan="5" style={{textAlign:'center',padding:'1rem'}}>No transactions</td></tr>}
+              {(!app.transactions || app.transactions.length === 0) && <tr><td colSpan="5" style={{textAlign:'center',padding:'1rem'}}>{t('workflow.noTransactions')}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -364,13 +380,13 @@ export default function ApplicationDetail() {
 
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-          <h3>Documents</h3>
+          <h3>{t('workflow.documents')}</h3>
           {isFDO && (
             <button 
               className="btn btn-primary btn-sm"
               onClick={() => setShowUploadModal(true)}
             >
-              <Upload size={16} /> Upload Document
+              <Upload size={16} /> {t('workflow.uploadDocument')}
             </button>
           )}
         </div>
@@ -378,11 +394,11 @@ export default function ApplicationDetail() {
           <table style={{ minWidth: '100%' }}>
             <thead>
               <tr>
-                <th>Type</th>
-                <th>Category</th>
-                <th>Reference</th>
-                <th>Uploaded</th>
-                <th style={{ textAlign: 'right', minWidth: '180px' }}>Actions</th>
+                <th>{t('workflow.documentType')}</th>
+                <th>{t('workflow.documentCategory')}</th>
+                <th>{t('workflow.reference')}</th>
+                <th>{t('workflow.uploadedDate')}</th>
+                <th style={{ textAlign: 'right', minWidth: '180px' }}>{t('workflow.actionsTitle')}</th>
               </tr>
             </thead>
             <tbody>
@@ -403,18 +419,18 @@ export default function ApplicationDetail() {
                         <button 
                           className="btn btn-primary btn-sm" 
                           onClick={() => setViewDoc(d)} 
-                          title="View Document"
+                          title={t('workflow.viewDocument')}
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                         >
-                          <Eye size={14} /> View
+                          <Eye size={14} /> {t('workflow.view')}
                         </button>
                         <button 
                           className="btn btn-secondary btn-sm" 
                           onClick={() => handleDownload(d)} 
-                          title="Download Document"
+                          title={t('workflow.downloadDocument')}
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                         >
-                          <Download size={14} /> Download
+                          <Download size={14} /> {t('workflow.download')}
                         </button>
                       </div>
                     </td>
@@ -422,7 +438,7 @@ export default function ApplicationDetail() {
                 );
               })}
               {(!app.documents || app.documents.length === 0) && (
-                <tr><td colSpan="5" style={{ textAlign: 'center', padding: '1rem' }}>No documents</td></tr>
+                <tr><td colSpan="5" style={{ textAlign: 'center', padding: '1rem' }}>{t('workflow.noDocuments')}</td></tr>
               )}
             </tbody>
           </table>
@@ -435,13 +451,13 @@ export default function ApplicationDetail() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
             <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#2563eb' }}>
               <Map size={24} />
-              Parcel Digitization
+              {t('workflow.parcelDigitization')}
             </h3>
             <button 
               className="btn btn-primary"
               onClick={() => setShowDigitization(!showDigitization)}
             >
-              {showDigitization ? 'Hide' : 'Show'} Digitization Tools
+              {showDigitization ? t('workflow.hide') : t('workflow.show')} {t('workflow.digitizationTools')}
             </button>
           </div>
 
@@ -449,10 +465,10 @@ export default function ApplicationDetail() {
             <>
               {/* Parcel Basic Data */}
               <div style={{ marginBottom: '2rem', padding: '1rem', background: 'white', borderRadius: '8px' }}>
-                <h4 style={{ marginBottom: '1rem' }}>Parcel Data</h4>
+                <h4 style={{ marginBottom: '1rem' }}>{t('workflow.parcelData')}</h4>
                 <div className="grid grid-2">
                   <div className="form-group">
-                    <label>Parcel Code</label>
+                    <label>{t('workflow.parcelCodeHeading')}</label>
                     <input 
                       className="form-control" 
                       value={app.parcel.parcelCode} 
@@ -460,7 +476,7 @@ export default function ApplicationDetail() {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Area (sqm) *</label>
+                    <label>{t('workflow.areaSqm')}</label>
                     <input 
                       className="form-control" 
                       type="number"
@@ -470,32 +486,32 @@ export default function ApplicationDetail() {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Land Use</label>
+                    <label>{t('workflow.landUse')}</label>
                     <select 
                       className="form-control"
                       value={parcelData.landUse}
                       onChange={(e) => setParcelData({...parcelData, landUse: e.target.value})}
                     >
-                      <option value="">Select</option>
-                      <option value="Residential">Residential</option>
-                      <option value="Commercial">Commercial</option>
-                      <option value="Industrial">Industrial</option>
-                      <option value="Agricultural">Agricultural</option>
-                      <option value="Mixed">Mixed</option>
+                      <option value="">{t('workflow.commonSelect')}</option>
+                      <option value="Residential">{t('workflow.landUses.Residential')}</option>
+                      <option value="Commercial">{t('workflow.landUses.Commercial')}</option>
+                      <option value="Industrial">{t('workflow.landUses.Industrial')}</option>
+                      <option value="Agricultural">{t('workflow.landUses.Agricultural')}</option>
+                      <option value="Mixed">{t('workflow.landUses.Mixed')}</option>
                     </select>
                   </div>
                 </div>
                 <div className="form-group">
-                  <label>Geometry (WKT Format)</label>
+                  <label>{t('workflow.geometryWkt')}</label>
                   <textarea 
                     className="form-control"
                     rows="3"
-                    placeholder="POLYGON((lon1 lat1, lon2 lat2, lon3 lat3, lon4 lat4, lon1 lat1))"
+                    placeholder={t('workflow.geometryPlaceholder')}
                     value={parcelData.geometryWkt}
                     onChange={(e) => setParcelData({...parcelData, geometryWkt: e.target.value})}
                   />
                   <small style={{ color: '#6c757d' }}>
-                    Example: POLYGON((38.7578 9.0320, 38.7580 9.0320, 38.7580 9.0325, 38.7578 9.0325, 38.7578 9.0320))
+                    {t('workflow.examplePolygon')}
                   </small>
                 </div>
                 <button 
@@ -503,17 +519,17 @@ export default function ApplicationDetail() {
                   onClick={handleSaveParcelData}
                   disabled={isSavingParcel}
                 >
-                  <Save size={16} /> {isSavingParcel ? 'Saving...' : 'Save Parcel Data'}
+                  <Save size={16} /> {isSavingParcel ? t('workflow.saving') : t('workflow.saveParcelData')}
                 </button>
               </div>
 
               {/* Border Points */}
               <div style={{ marginBottom: '2rem', padding: '1rem', background: 'white', borderRadius: '8px' }}>
-                <h4 style={{ marginBottom: '1rem' }}>Corner Points (Border Points)</h4>
+                <h4 style={{ marginBottom: '1rem' }}>{t('workflow.cornerPoints')}</h4>
                 
                 <div className="grid grid-3" style={{ marginBottom: '1rem' }}>
                   <div className="form-group">
-                    <label>Point Number *</label>
+                    <label>{t('workflow.pointNumber')}</label>
                     <input 
                       className="form-control"
                       placeholder="P1"
@@ -522,7 +538,7 @@ export default function ApplicationDetail() {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Latitude *</label>
+                    <label>{t('workflow.latitude')}</label>
                     <input 
                       className="form-control"
                       type="number"
@@ -533,7 +549,7 @@ export default function ApplicationDetail() {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Longitude *</label>
+                    <label>{t('workflow.longitude')}</label>
                     <input 
                       className="form-control"
                       type="number"
@@ -549,17 +565,17 @@ export default function ApplicationDetail() {
                   onClick={handleAddBorderPoint}
                   disabled={isAddingPoint}
                 >
-                  <Plus size={16} /> {isAddingPoint ? 'Adding...' : 'Add Point'}
+                  <Plus size={16} /> {isAddingPoint ? t('workflow.adding') : t('workflow.addPoint')}
                 </button>
 
                 {borderPoints.length > 0 && (
                   <table style={{ marginTop: '1rem' }}>
                     <thead>
                       <tr>
-                        <th>Point #</th>
-                        <th>Latitude</th>
-                        <th>Longitude</th>
-                        <th>Actions</th>
+                        <th>{t('workflow.pointNumberShort')}</th>
+                        <th>{t('workflow.latitude')}</th>
+                        <th>{t('workflow.longitude')}</th>
+                        <th>{t('workflow.actionsTitle')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -593,11 +609,11 @@ export default function ApplicationDetail() {
 
               {/* Boundary Lines */}
               <div style={{ padding: '1rem', background: 'white', borderRadius: '8px' }}>
-                <h4 style={{ marginBottom: '1rem' }}>Boundary Lines</h4>
+                <h4 style={{ marginBottom: '1rem' }}>{t('workflow.boundaryLines')}</h4>
                 
                 <div className="grid grid-3" style={{ marginBottom: '1rem' }}>
                   <div className="form-group">
-                    <label>Line Number *</label>
+                    <label>{t('workflow.lineNumber')}</label>
                     <input 
                       className="form-control"
                       placeholder="L1"
@@ -606,7 +622,7 @@ export default function ApplicationDetail() {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Length (m)</label>
+                    <label>{t('workflow.lengthMeters')}</label>
                     <input 
                       className="form-control"
                       type="number"
@@ -622,16 +638,16 @@ export default function ApplicationDetail() {
                   onClick={handleAddBoundaryLine}
                   disabled={isAddingLine}
                 >
-                  <Plus size={16} /> {isAddingLine ? 'Adding...' : 'Add Line'}
+                  <Plus size={16} /> {isAddingLine ? t('workflow.adding') : t('workflow.addLine')}
                 </button>
 
                 {boundaryLines.length > 0 && (
                   <table style={{ marginTop: '1rem' }}>
                     <thead>
                       <tr>
-                        <th>Line #</th>
-                        <th>Length (m)</th>
-                        <th>Actions</th>
+                        <th>{t('workflow.lineNumberShort')}</th>
+                        <th>{t('workflow.lengthMeters')}</th>
+                        <th>{t('workflow.actionsTitle')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -662,9 +678,9 @@ export default function ApplicationDetail() {
       {showReject && (
         <div className="modal-overlay" onClick={() => setShowReject(false)}>
           <div className="modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-header"><h3 className="modal-title">Reject Application</h3><button onClick={() => setShowReject(false)}>×</button></div>
+            <div className="modal-header"><h3 className="modal-title">{t('workflow.rejectApplication')}</h3><button onClick={() => setShowReject(false)}>×</button></div>
             <div className="form-group">
-              <label>Rejection Reason *</label>
+              <label>{t('workflow.rejectionReasonRequired')}</label>
               <textarea 
                 className="form-control" 
                 rows="4" 
@@ -678,7 +694,7 @@ export default function ApplicationDetail() {
               onClick={handleReject}
               disabled={isRejecting || !rejectReason.trim()}
             >
-              {isRejecting ? 'Rejecting...' : 'Confirm Reject'}
+              {isRejecting ? t('workflow.rejecting') : t('workflow.confirmReject')}
             </button>
           </div>
         </div>
@@ -687,17 +703,20 @@ export default function ApplicationDetail() {
       {showTxn && (
         <div className="modal-overlay" onClick={() => setShowTxn(false)}>
           <div className="modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-header"><h3 className="modal-title">Create Transaction</h3><button onClick={() => setShowTxn(false)}>×</button></div>
+            <div className="modal-header"><h3 className="modal-title">{t('workflow.createTransaction')}</h3><button onClick={() => setShowTxn(false)}>×</button></div>
             <div className="form-group">
-              <label>Transaction Type</label>
+              <label>{t('workflow.transactionType')}</label>
               <select 
                 className="form-control" 
                 value={txnType} 
                 onChange={e => setTxnType(e.target.value)}
                 disabled={isCreatingTxn}
               >
-                <option value="">Select Type</option>
-                {(TXN_TYPES[app.application_type || app.applicationType] || []).map(t => <option key={t} value={t}>{t.replace(/_/g,' ')}</option>)}
+                <option value="">{t('workflow.commonSelectType')}</option>
+                {(TXN_TYPES[app.application_type || app.applicationType] || []).map(type => <option key={type} value={type}>{(() => {
+                  const translated = t(`workflow.transactionTypes.${type}`);
+                  return translated === `workflow.transactionTypes.${type}` ? type.replace(/_/g, ' ') : translated;
+                })()}</option>)}
               </select>
             </div>
             <button 
@@ -705,7 +724,7 @@ export default function ApplicationDetail() {
               onClick={handleCreateTxn} 
               disabled={!txnType || isCreatingTxn}
             >
-              {isCreatingTxn ? 'Creating...' : 'Create Transaction'}
+              {isCreatingTxn ? t('workflow.creating') : t('workflow.createTransaction')}
             </button>
           </div>
         </div>
@@ -715,29 +734,29 @@ export default function ApplicationDetail() {
         <div className="modal-overlay" onClick={() => setShowUploadModal(false)}>
           <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '600px' }}>
             <div className="modal-header">
-              <h3 className="modal-title">Upload Document</h3>
+              <h3 className="modal-title">{t('workflow.uploadDocument')}</h3>
               <button onClick={() => setShowUploadModal(false)}>×</button>
             </div>
             <form onSubmit={handleUploadDocument}>
               <div className="form-group">
-                <label>Document Category *</label>
+                <label>{t('workflow.documentCategoryRequired')}</label>
                 <select 
                   className="form-control"
                   value={uploadData.category}
                   onChange={(e) => setUploadData({...uploadData, category: e.target.value})}
                   required
                 >
-                  <option value="APPLICANT">Applicant Document</option>
-                  <option value="PARCEL">Parcel Document</option>
-                  <option value="RRR">Right/Restriction/Responsibility</option>
+                  <option value="APPLICANT">{t('workflow.applicantDocument')}</option>
+                  <option value="PARCEL">{t('workflow.parcelDocument')}</option>
+                  <option value="RRR">{t('workflow.rrrDocument')}</option>
                 </select>
               </div>
               
               <div className="form-group">
-                <label>Document Type *</label>
+                <label>{t('workflow.documentTypeRequired')}</label>
                 <input 
                   className="form-control"
-                  placeholder="e.g., ID Card, Title Deed, etc."
+                  placeholder={t('workflow.documentTypeExample')}
                   value={uploadData.document_type}
                   onChange={(e) => setUploadData({...uploadData, document_type: e.target.value})}
                   required
@@ -745,31 +764,31 @@ export default function ApplicationDetail() {
               </div>
 
               <div className="form-group">
-                <label>Reference Number (Optional - Auto-generated)</label>
+                <label>{t('workflow.referenceAutoOptional')}</label>
                 <input 
                   className="form-control"
-                  placeholder="Auto-generated if left empty"
+                  placeholder={t('workflow.referenceAutoPlaceholder')}
                   value={uploadData.reference_number}
                   onChange={(e) => setUploadData({...uploadData, reference_number: e.target.value})}
                 />
                 <small style={{ color: '#6c757d', display: 'block', marginTop: '0.25rem' }}>
-                  Leave empty for automatic generation (e.g., DOC-202608-APP-00001)
+                  {t('workflow.leaveEmptyAuto')}
                 </small>
               </div>
 
               <div className="form-group">
-                <label>Description</label>
+                <label>{t('workflow.description')}</label>
                 <textarea 
                   className="form-control"
                   rows="3"
-                  placeholder="Additional notes about this document"
+                  placeholder={t('workflow.notesDescription')}
                   value={uploadData.description}
                   onChange={(e) => setUploadData({...uploadData, description: e.target.value})}
                 />
               </div>
 
               <div className="form-group">
-                <label>Select File *</label>
+                <label>{t('workflow.selectFileRequired')}</label>
                 <input 
                   type="file"
                   className="form-control"
@@ -778,7 +797,7 @@ export default function ApplicationDetail() {
                   required
                 />
                 <small style={{ color: '#6c757d', display: 'block', marginTop: '0.25rem' }}>
-                  Accepted formats: PDF, JPG, PNG, DOC, DOCX (Max 10MB)
+                  {t('workflow.acceptedFileFormats')}
                 </small>
               </div>
 
@@ -789,14 +808,14 @@ export default function ApplicationDetail() {
                   onClick={() => setShowUploadModal(false)}
                   disabled={isUploading}
                 >
-                  Cancel
+                  {t('workflow.cancel')}
                 </button>
                 <button 
                   type="submit"
                   className="btn btn-success"
                   disabled={isUploading || !uploadData.file || !uploadData.document_type}
                 >
-                  <Upload size={16} /> {isUploading ? 'Uploading...' : 'Upload Document'}
+                  <Upload size={16} /> {isUploading ? t('workflow.uploading') : t('workflow.uploadDocument')}
                 </button>
               </div>
             </form>
@@ -811,17 +830,17 @@ export default function ApplicationDetail() {
             <div className="modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <FileText size={20} className="text-blue-600" /> 
-                Document Preview: {viewDoc.document_type || viewDoc.documentType}
+                {t('workflow.documentPreview')}: {viewDoc.document_type || viewDoc.documentType}
               </h3>
               <button onClick={() => setViewDoc(null)} style={{ background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: '#64748b' }}>×</button>
             </div>
             
             <div className="modal-body" style={{ padding: '1rem 0' }}>
               <div style={{ background: '#f8fafc', padding: '0.75rem 1rem', borderRadius: '8px', marginBottom: '1rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.5rem', fontSize: '0.85rem', border: '1px solid #e2e8f0' }}>
-                <div><strong>Category:</strong> {viewDoc.category}</div>
-                <div><strong>Reference #:</strong> {viewDoc.reference_number || viewDoc.referenceNumber || 'N/A'}</div>
-                <div><strong>File Name:</strong> {viewDoc.file_name || viewDoc.fileName || 'Document'}</div>
-                <div><strong>Uploaded:</strong> {(viewDoc.created_at || viewDoc.createdAt) ? new Date(viewDoc.created_at || viewDoc.createdAt).toLocaleDateString() : 'N/A'}</div>
+                <div><strong>{t('workflow.category')}</strong> {viewDoc.category}</div>
+                <div><strong>{t('workflow.referenceNumber')}</strong> {viewDoc.reference_number || viewDoc.referenceNumber || t('workflow.commonNA')}</div>
+                <div><strong>{t('workflow.fileName')}</strong> {viewDoc.file_name || viewDoc.fileName || t('workflow.documentType')}</div>
+                <div><strong>{t('workflow.uploaded')}</strong> {(viewDoc.created_at || viewDoc.createdAt) ? new Date(viewDoc.created_at || viewDoc.createdAt).toLocaleDateString() : t('workflow.commonNA')}</div>
               </div>
 
               <div style={{ minHeight: '400px', maxHeight: '580px', background: '#0f172a', borderRadius: '8px', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'stretch', width: '100%' }}>
@@ -850,7 +869,7 @@ export default function ApplicationDetail() {
                   return (
                     <iframe
                       src={previewUrl}
-                      title="Document Preview"
+                      title={t('workflow.previewDocument')}
                       width="100%"
                       height="540px"
                       style={{ border: 'none', background: '#fff', display: 'block' }}
@@ -869,16 +888,16 @@ export default function ApplicationDetail() {
                 }}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
               >
-                <ExternalLink size={16} /> Open in New Tab
+                <ExternalLink size={16} /> {t('workflow.openNewTab')}
               </button>
               <button 
                 className="btn btn-primary" 
                 onClick={() => handleDownload(viewDoc)}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
               >
-                <Download size={16} /> Download
+                <Download size={16} /> {t('workflow.download')}
               </button>
-              <button className="btn btn-outline" onClick={() => setViewDoc(null)}>Close</button>
+              <button className="btn btn-outline" onClick={() => setViewDoc(null)}>{t('workflow.close')}</button>
             </div>
           </div>
         </div>

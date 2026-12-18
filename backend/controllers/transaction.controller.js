@@ -132,11 +132,11 @@ exports.getById = async (req, res, next) => {
 
     if (txn.parcel_id) {
       txn.border_points = (await db.query(
-        'SELECT id, point_number, ST_AsText(geometry) AS geometry_wkt, created_at FROM border_points WHERE parcel_id=$1 ORDER BY created_at ASC',
+        'SELECT id, point_number, geometry_wkt, created_at FROM border_points WHERE parcel_id=$1 ORDER BY created_at ASC',
         [txn.parcel_id]
       )).rows;
       txn.boundary_lines = (await db.query(
-        'SELECT id, line_number, length_m, ST_AsText(geometry) AS geometry_wkt, created_at FROM boundary_lines WHERE parcel_id=$1 ORDER BY created_at ASC',
+        'SELECT id, line_number, length_m, geometry_wkt, created_at FROM boundary_lines WHERE parcel_id=$1 ORDER BY created_at ASC',
         [txn.parcel_id]
       )).rows;
       txn.rights = (await db.query('SELECT r.*, p.first_name, p.father_name, p.grandfather_name, p.organization_name FROM rights r LEFT JOIN parties p ON r.holder_party_id = p.id WHERE r.parcel_id=$1', [txn.parcel_id])).rows;
@@ -148,8 +148,8 @@ exports.getById = async (req, res, next) => {
 
     res.json(txn);
   } catch (err) {
-    console.error('Get transaction by ID error:', err);
-    next(err);
+    console.error('Get transaction by ID failed:', err.code || 'UNEXPECTED_ERROR');
+    next(new DatabaseError('Unable to load transaction details. Please try again later.'));
   }
 };
 

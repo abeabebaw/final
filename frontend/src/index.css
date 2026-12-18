@@ -97,6 +97,10 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+html[lang="am"] body {
+  font-family: 'Noto Sans Ethiopic', Nyala, system-ui, sans-serif;
+}
+
 /* Form Controls & Filter Selects (Enhanced Professional UI) */
 .form-control, 
 input[type="text"], 

@@ -38,11 +38,13 @@ import Dashboard from './pages/reports/Dashboard';
 import PublicHome from './pages/public/Home';
 import PublicApplicationStatus from './pages/public/ApplicationStatus';
 import PublicAnnouncements from './pages/public/Announcements';
+import { useLanguage } from './i18n/LanguageContext';
 
 export default function App() {
   const { user, loading } = useAuth();
+  const { t } = useLanguage();
   
-  if (loading) return <div>Loading...</div>;
+  if (loading) return <div>{t('loading')}</div>;
 
   return (
     <Routes>

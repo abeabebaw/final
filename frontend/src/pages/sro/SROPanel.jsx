@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import API from '../../api/client';
 import StatusBadge from '../../components/StatusBadge';
 import toast from 'react-hot-toast';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { createWorkflowTranslator } from '../../i18n/translations.workflow';
 import {
   CheckCircle, XCircle, Ban, Printer, FileText, Search, Filter,
   RefreshCw, ChevronRight, Eye, Download, Shield, Scale, UserPlus,
@@ -17,6 +19,14 @@ const SRO_STATUS_OPTIONS = [
 ];
 
 export default function SROPanel() {
+  const { language, t: sharedT } = useLanguage();
+  const t = createWorkflowTranslator(language, sharedT);
+  const translateEnum = (namespace, value) => {
+    if (!value) return value;
+    const key = `workflow.${namespace}.${value}`;
+    const translated = t(key);
+    return translated === key ? String(value).replace(/_/g, ' ') : translated;
+  };
   // ─── Transaction List State ─────────────────────────────────────────────
   const [txns, setTxns] = useState([]);
   const [statusFilter, setStatusFilter] = useState('ALL STATUS');
@@ -62,7 +72,7 @@ export default function SROPanel() {
       setTxns(list);
     } catch (err) {
       console.error('Fetch transactions error:', err);
-      toast.error('Failed to load transaction list');
+      toast.error(t('workflow.transactionListLoadingError'));
     } finally {
       setLoading(false);
     }
@@ -76,10 +86,10 @@ export default function SROPanel() {
       const { data } = await API.get(`/transactions/${id}`);
       setSelected(data);
       setActiveTab('holder');
-      toast.success('Transaction loaded for validation');
+      toast.success(t('workflow.transactionLoadedValidation'));
     } catch (err) {
       console.error('Load transaction error:', err);
-      toast.error(err.response?.data?.message || 'Failed to load transaction');
+      toast.error(err.response?.data?.message || t('workflow.failedLoadTransaction'));
     }
   };
 
@@ -96,18 +106,18 @@ export default function SROPanel() {
   // ─── Approve Transaction ────────────────────────────────────────────────
   const handleApprove = async () => {
     if (!selected) return;
-    if (!window.confirm(`Are you sure you want to APPROVE transaction ${selected.transaction_number}?`)) {
+    if (!window.confirm(t('workflow.approveTransactionPrompt', { transactionNumber: selected.transaction_number }))) {
       return;
     }
 
     setActionLoading(true);
     try {
       await API.post(`/transactions/${selected.id}/approve`);
-      toast.success('✅ Transaction approved successfully');
+      toast.success(`✅ ${t('workflow.approvedSuccess')}`);
       await refreshSelected();
       fetchTxns();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to approve transaction');
+      toast.error(err.response?.data?.message || t('workflow.failedApproveTransaction'));
     } finally {
       setActionLoading(false);
     }
@@ -117,20 +127,20 @@ export default function SROPanel() {
   const handleConfirmReject = async (e) => {
     e.preventDefault();
     if (!rejectReason.trim()) {
-      toast.error('Please specify a rejection reason');
+      toast.error(t('workflow.rejectReasonPrompt'));
       return;
     }
 
     setActionLoading(true);
     try {
       await API.post(`/transactions/${selected.id}/reject`, { reason: rejectReason });
-      toast.success('⚠️ Transaction rejected and returned for correction');
+      toast.success(`⚠️ ${t('workflow.rejectReturnedCorrection')}`);
       setShowRejectModal(false);
       setRejectReason('');
       await refreshSelected();
       fetchTxns();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to reject transaction');
+      toast.error(err.response?.data?.message || t('workflow.failedRejectTransaction'));
     } finally {
       setActionLoading(false);
     }
@@ -140,20 +150,20 @@ export default function SROPanel() {
   const handleConfirmCancel = async (e) => {
     e.preventDefault();
     if (!cancelReason.trim()) {
-      toast.error('Please specify a cancellation reason');
+      toast.error(t('workflow.cancellationReasonPrompt'));
       return;
     }
 
     setActionLoading(true);
     try {
       await API.post(`/transactions/${selected.id}/cancel`, { reason: cancelReason });
-      toast.success('🛑 Transaction legally cancelled');
+      toast.success(`🛑 ${t('workflow.transactionLegallyCancelled')}`);
       setShowCancelModal(false);
       setCancelReason('');
       await refreshSelected();
       fetchTxns();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to cancel transaction');
+      toast.error(err.response?.data?.message || t('workflow.failedCancelTransaction'));
     } finally {
       setActionLoading(false);
     }
@@ -192,9 +202,9 @@ export default function SROPanel() {
         <div className="bg-white rounded-xl shadow-sm border border-slate-200">
           <div className="bg-slate-100 px-5 py-3 border-b border-slate-200 flex items-center justify-between rounded-t-xl">
             <h2 className="font-bold text-sm text-slate-800 flex items-center gap-2">
-              <FileText className="w-4 h-4 text-blue-700" /> Transaction List
+              <FileText className="w-4 h-4 text-blue-700" /> {t('workflow.transactionListTitle')}
             </h2>
-            <button onClick={fetchTxns} className="text-slate-500 hover:text-slate-800" title="Refresh">
+            <button onClick={fetchTxns} className="text-slate-500 hover:text-slate-800" title={t('workflow.refreshButton')}>
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
@@ -209,14 +219,14 @@ export default function SROPanel() {
                 className="p-2 border border-slate-300 rounded text-xs bg-white min-w-[170px]"
               >
                 {SRO_STATUS_OPTIONS.map(s => (
-                  <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
+                  <option key={s} value={s}>{s === 'ALL STATUS' ? t('workflow.allStatuses') : t(`workflow.statuses.${s}`)}</option>
                 ))}
               </select>
             </div>
             <div className="flex items-center gap-2 flex-1 max-w-md">
               <input
                 type="text"
-                placeholder="Search by Application id, Parcel id and Transaction id..."
+                placeholder={t('workflow.searchTransactionsPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && fetchTxns()}
@@ -233,33 +243,33 @@ export default function SROPanel() {
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
-                  <th className="p-3 text-left w-10">No</th>
-                  <th className="p-3 text-left">Application Id</th>
-                  <th className="p-3 text-left">Parcel ID</th>
-                  <th className="p-3 text-left">Transaction Id</th>
-                  <th className="p-3 text-left">Transaction Type</th>
-                  <th className="p-3 text-left">Status</th>
-                  <th className="p-3 text-right">Action</th>
+                  <th className="p-3 text-left w-10">{t('workflow.numberHeading')}</th>
+                  <th className="p-3 text-left">{t('workflow.applicationId')}</th>
+                  <th className="p-3 text-left">{t('workflow.parcelId')}</th>
+                  <th className="p-3 text-left">{t('workflow.transactionId')}</th>
+                  <th className="p-3 text-left">{t('workflow.transactionType')}</th>
+                  <th className="p-3 text-left">{t('workflow.status')}</th>
+                  <th className="p-3 text-right">{t('workflow.action')}</th>
                 </tr>
               </thead>
               <tbody>
                 {txns.length === 0 ? (
-                  <tr><td colSpan="7" className="p-6 text-center text-slate-400">No transactions awaiting review.</td></tr>
+                  <tr><td colSpan="7" className="p-6 text-center text-slate-400">{t('workflow.noTransactionAwaitingReview')}</td></tr>
                 ) : (
-                  txns.map((t, idx) => (
-                    <tr key={t.id} className="border-b border-slate-100 hover:bg-blue-50/30">
+                  txns.map((txn, idx) => (
+                    <tr key={txn.id} className="border-b border-slate-100 hover:bg-blue-50/30">
                       <td className="p-3 text-slate-500">{idx + 1}</td>
-                      <td className="p-3 font-mono text-slate-700">{t.application_number || '—'}</td>
-                      <td className="p-3 font-mono text-slate-700">{t.parcel_code || '—'}</td>
-                      <td className="p-3 font-mono font-medium text-slate-800">{t.transaction_number}</td>
-                      <td className="p-3 text-slate-700">{(t.transaction_type || '').replace(/_/g, ' ')}</td>
-                      <td className="p-3"><StatusBadge status={t.status} /></td>
+                      <td className="p-3 font-mono text-slate-700">{txn.application_number || '—'}</td>
+                      <td className="p-3 font-mono text-slate-700">{txn.parcel_code || '—'}</td>
+                      <td className="p-3 font-mono font-medium text-slate-800">{txn.transaction_number}</td>
+                      <td className="p-3 text-slate-700">{translateEnum('transactionTypes', txn.transaction_type) || '—'}</td>
+                      <td className="p-3"><StatusBadge status={txn.status} /></td>
                       <td className="p-3 text-right">
                         <button
-                          onClick={() => handleLoad(t.id)}
+                          onClick={() => handleLoad(txn.id)}
                           className="text-blue-600 hover:text-blue-800 font-semibold text-xs hover:underline cursor-pointer"
                         >
-                          Load
+                          {t('workflow.load')}
                         </button>
                       </td>
                     </tr>
@@ -285,7 +295,7 @@ export default function SROPanel() {
               </button>
               <span className="text-slate-300">|</span>
               <h2 className="font-bold text-sm text-slate-800">
-                Transaction Review: {selected.transaction_number}
+                {t('workflow.transactionReview')}: {selected.transaction_number}
               </h2>
               <StatusBadge status={selected.status} />
             </div>
@@ -295,7 +305,7 @@ export default function SROPanel() {
                 onClick={refreshSelected}
                 className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-xs font-semibold flex items-center gap-1"
               >
-                <RefreshCw className="w-3 h-3" /> Refresh
+                <RefreshCw className="w-3 h-3" /> {t('workflow.refreshButton')}
               </button>
             </div>
           </div>
@@ -305,23 +315,23 @@ export default function SROPanel() {
             <div className="w-full md:w-60 border-r border-slate-200 p-4 bg-slate-50/60 shrink-0 space-y-4">
               <div className="border border-blue-400 bg-blue-50/70 rounded px-3 py-1.5">
                 <h3 className="text-xs font-bold text-blue-900 tracking-wide">
-                  Parcel Information
+                  {t('workflow.parcelData')}
                 </h3>
               </div>
 
               <div className="space-y-2 text-xs">
                 {[
-                  ['Parcel ID', selected.parcel_code || '—'],
-                  ['Transaction ID', selected.transaction_number],
-                  ['Status', selected.status?.replace(/_/g, ' ')],
-                  ['Parcel Type', selected.land_use || selected.transaction_type?.replace(/_/g, ' ') || '—'],
-                  ['Zone', selected.region || '—'],
-                  ['City', selected.city || '—'],
-                  ['Sub City', selected.sub_city || '—'],
-                  ['Woreda', selected.woreda || '—'],
+                  ['workflow.parcelId', selected.parcel_code || '—'],
+                  ['workflow.transactionId', selected.transaction_number],
+                  ['workflow.status', translateEnum('statuses', selected.status) || '—'],
+                  ['workflow.parcelType', translateEnum('landUses', selected.land_use) || translateEnum('transactionTypes', selected.transaction_type) || '—'],
+                  ['workflow.zone', selected.region || '—'],
+                  ['workflow.city', selected.city || '—'],
+                  ['workflow.subCity', selected.sub_city || '—'],
+                  ['workflow.woreda', selected.woreda || '—'],
                 ].map(([label, val]) => (
                   <div key={label} className="border-b border-slate-200/60 pb-1.5">
-                    <span className="font-semibold text-slate-600 block text-[11px]">{label}:</span>
+                    <span className="font-semibold text-slate-600 block text-[11px]">{t(label)}:</span>
                     <span className="text-slate-800 font-mono text-[11px] block truncate">{val}</span>
                   </div>
                 ))}
@@ -336,21 +346,21 @@ export default function SROPanel() {
                       disabled={actionLoading}
                       className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
                     >
-                      <CheckCircle className="w-3.5 h-3.5" /> Approve
+                      <CheckCircle className="w-3.5 h-3.5" /> {t('workflow.approve')}
                     </button>
                     <button
                       onClick={() => setShowRejectModal(true)}
                       disabled={actionLoading}
                       className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
                     >
-                      <XCircle className="w-3.5 h-3.5" /> Reject
+                      <XCircle className="w-3.5 h-3.5" /> {t('workflow.reject')}
                     </button>
                     <button
                       onClick={() => setShowCancelModal(true)}
                       disabled={actionLoading}
                       className="w-full py-2 bg-rose-600 hover:bg-rose-700 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
                     >
-                      <Ban className="w-3.5 h-3.5" /> Cancel
+                      <Ban className="w-3.5 h-3.5" /> {t('workflow.cancel')}
                     </button>
                   </>
                 )}
@@ -358,38 +368,38 @@ export default function SROPanel() {
                 {selected.status === 'APPROVED' && (
                   <div className="p-3 bg-emerald-50 border border-emerald-300 rounded text-center">
                     <span className="text-emerald-800 font-bold text-xs flex items-center justify-center gap-1">
-                      <Check className="w-4 h-4" /> Approved
+                      <Check className="w-4 h-4" /> {t('workflow.approved')}
                     </span>
-                    <p className="text-[11px] text-emerald-600 mt-1">Ready for title certificate printing.</p>
+                    <p className="text-[11px] text-emerald-600 mt-1">{t('workflow.readyTitlePrinting')}</p>
                   </div>
                 )}
 
                 {selected.status === 'REJECTED' && (
                   <div className="p-3 bg-amber-50 border border-amber-300 rounded">
-                    <span className="text-amber-900 font-bold text-xs block">Rejection Reason:</span>
-                    <p className="text-[11px] text-amber-800 mt-1 italic">{selected.rejection_reason || 'Returned for correction'}</p>
+                    <span className="text-amber-900 font-bold text-xs block">{t('workflow.rejectionReason')}</span>
+                    <p className="text-[11px] text-amber-800 mt-1 italic">{selected.rejection_reason || t('workflow.rejectReturnedCorrection')}</p>
                   </div>
                 )}
 
                 {selected.status === 'CANCELLED' && (
                   <div className="p-3 bg-rose-50 border border-rose-300 rounded">
-                    <span className="text-rose-900 font-bold text-xs block">Cancellation Reason:</span>
-                    <p className="text-[11px] text-rose-800 mt-1 italic">{selected.cancellation_reason || 'Contradicts legal framework'}</p>
+                    <span className="text-rose-900 font-bold text-xs block">{t('workflow.cancellationReason')}</span>
+                    <p className="text-[11px] text-rose-800 mt-1 italic">{selected.cancellation_reason || t('workflow.legalFrameworkContradiction')}</p>
                   </div>
                 )}
 
                 {['APPROVED', 'REJECTED', 'CANCELLED'].includes(selected.status) && (
                   <button
                     onClick={() => {
-                      if (window.confirm('Finish and close this validation task?')) {
+                      if (window.confirm(t('workflow.finishValidationTask'))) {
                         setSelected(null);
                         fetchTxns();
-                        toast.success('Task finished successfully');
+                        toast.success(t('workflow.taskFinished'));
                       }
                     }}
                     className="w-full py-2 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm mt-3"
                   >
-                    <Check className="w-3.5 h-3.5" /> Finish Task
+                    <Check className="w-3.5 h-3.5" /> {t('workflow.finishTask')}
                   </button>
                 )}
               </div>
@@ -400,12 +410,12 @@ export default function SROPanel() {
               {/* Tabs Navigation matching Screenshots 2 & 3 */}
               <div className="flex border-b border-slate-200 bg-slate-50/80 px-2 overflow-x-auto">
                 {[
-                  { key: 'holder', label: 'Holder', icon: <UserPlus className="w-3.5 h-3.5" /> },
-                  { key: 'rrr', label: 'RRR', icon: <FileText className="w-3.5 h-3.5" /> },
-                  { key: 'mortgage', label: 'Mortgage', icon: <Scale className="w-3.5 h-3.5" /> },
-                  { key: 'injunction', label: 'Court Injunction', icon: <Shield className="w-3.5 h-3.5" /> },
-                  { key: 'title', label: 'Title', icon: <Award className="w-3.5 h-3.5 text-blue-600" /> },
-                  { key: 'document', label: 'Document', icon: <FileText className="w-3.5 h-3.5" /> },
+                  { key: 'holder', label: t('workflow.holderTab'), icon: <UserPlus className="w-3.5 h-3.5" /> },
+                  { key: 'rrr', label: t('workflow.rrrTab'), icon: <FileText className="w-3.5 h-3.5" /> },
+                  { key: 'mortgage', label: t('workflow.mortgageTab'), icon: <Scale className="w-3.5 h-3.5" /> },
+                  { key: 'injunction', label: t('workflow.courtInjunctionTab'), icon: <Shield className="w-3.5 h-3.5" /> },
+                  { key: 'title', label: t('workflow.title'), icon: <Award className="w-3.5 h-3.5 text-blue-600" /> },
+                  { key: 'document', label: t('workflow.documentTab'), icon: <FileText className="w-3.5 h-3.5" /> },
                 ].map(tab => (
                   <button
                     key={tab.key}
@@ -426,24 +436,24 @@ export default function SROPanel() {
                 {activeTab === 'holder' && (
                   <div className="space-y-3">
                     <div className="border border-blue-300 bg-blue-50/70 rounded px-2.5 py-1 inline-block">
-                      <h4 className="text-xs font-bold text-blue-900">Holder List</h4>
+                      <h4 className="text-xs font-bold text-blue-900">{t('workflow.holderList')}</h4>
                     </div>
 
                     <div className="border border-slate-200 rounded-lg overflow-hidden">
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="bg-slate-100/80 text-slate-700 border-b border-slate-200 font-bold">
-                            <th className="p-2.5 text-left">Holder Name</th>
-                            <th className="p-2.5 text-left">Holder Type</th>
-                            <th className="p-2.5 text-left">Tin Number</th>
-                            <th className="p-2.5 text-right w-24">Action</th>
+                            <th className="p-2.5 text-left">{t('workflow.holderName')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.holderType')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.tinNumber')}</th>
+                            <th className="p-2.5 text-right w-24">{t('workflow.action')}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {(!selected.parties || selected.parties.length === 0) ? (
                             <tr>
                               <td colSpan="4" className="p-6 text-center text-slate-400">
-                                No holders registered on this transaction.
+                                {t('workflow.noHoldersOnTransaction')}
                               </td>
                             </tr>
                           ) : (
@@ -457,7 +467,7 @@ export default function SROPanel() {
                                   <td className="p-2.5 font-bold text-slate-800">{holderName}</td>
                                   <td className="p-2.5">
                                     <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700">
-                                      {p.party_type === 'LEGAL' ? 'Legal Person' : p.party_type === 'GROUP' ? 'Group Party' : 'Natural Person'}
+                                      {t(`workflow.${p.party_type === 'LEGAL' ? 'legalPerson' : p.party_type === 'GROUP' ? 'groupParty' : 'naturalPerson'}`)}
                                     </span>
                                   </td>
                                   <td className="p-2.5 font-mono text-slate-600">{p.registration_number || p.national_id || '—'}</td>
@@ -466,7 +476,7 @@ export default function SROPanel() {
                                       onClick={() => setShowPartyDetailsModal(p)}
                                       className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded font-bold text-[11px]"
                                     >
-                                      Details
+                                      {t('workflow.details')}
                                     </button>
                                   </td>
                                 </tr>
@@ -483,28 +493,28 @@ export default function SROPanel() {
                 {activeTab === 'rrr' && (
                   <div className="space-y-4">
                     <div className="border border-blue-300 bg-blue-50/70 rounded px-2.5 py-1 inline-block">
-                      <h4 className="text-xs font-bold text-blue-900">Right List</h4>
+                      <h4 className="text-xs font-bold text-blue-900">{t('workflow.rightList')}</h4>
                     </div>
 
                     <div className="border border-slate-200 rounded-lg overflow-hidden">
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200">
-                            <th className="p-2.5 text-left">Acquisition Type</th>
-                            <th className="p-2.5 text-left">Right Type</th>
-                            <th className="p-2.5 text-left">Annual Payment</th>
-                            <th className="p-2.5 text-left">Begin Life Span</th>
-                            <th className="p-2.5 text-right w-24">Action</th>
+                            <th className="p-2.5 text-left">{t('workflow.acquisitionType')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.rightType')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.annualPayment')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.beginLifeSpan')}</th>
+                            <th className="p-2.5 text-right w-24">{t('workflow.action')}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {(!selected.rights || selected.rights.length === 0) ? (
-                            <tr><td colSpan="5" className="p-5 text-center text-slate-400">No rights registered.</td></tr>
+                            <tr><td colSpan="5" className="p-5 text-center text-slate-400">{t('workflow.noRights')}</td></tr>
                           ) : (
                             selected.rights.map(r => (
                               <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50">
-                                <td className="p-2.5 font-medium">{r.acquisition_type || '—'}</td>
-                                <td className="p-2.5 font-bold text-blue-800">{(r.right_type || '').replace(/_/g, ' ')}</td>
+                                <td className="p-2.5 font-medium">{translateEnum('acquisitionTypes', r.acquisition_type) || '—'}</td>
+                                <td className="p-2.5 font-bold text-blue-800">{translateEnum('rightTypes', r.right_type) || '—'}</td>
                                 <td className="p-2.5 font-mono font-medium">{r.ground_rent ? `${Number(r.ground_rent).toLocaleString()} ETB` : '—'}</td>
                                 <td className="p-2.5 text-slate-600">{r.start_date ? new Date(r.start_date).toLocaleDateString() : '—'}</td>
                                 <td className="p-2.5 text-right">
@@ -512,7 +522,7 @@ export default function SROPanel() {
                                     onClick={() => setShowRightDetailsModal(r)}
                                     className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded font-bold text-[11px]"
                                   >
-                                    Details
+                                    {t('workflow.details')}
                                   </button>
                                 </td>
                               </tr>
@@ -528,23 +538,23 @@ export default function SROPanel() {
                 {activeTab === 'mortgage' && (
                   <div className="space-y-4">
                     <div className="border border-blue-300 bg-blue-50/70 rounded px-2.5 py-1 inline-block">
-                      <h4 className="text-xs font-bold text-blue-900">Mortgage List</h4>
+                      <h4 className="text-xs font-bold text-blue-900">{t('workflow.mortgageList')}</h4>
                     </div>
 
                     <div className="border border-slate-200 rounded-lg overflow-hidden">
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200">
-                            <th className="p-2.5 text-left">Institution Name</th>
-                            <th className="p-2.5 text-left">Amount</th>
-                            <th className="p-2.5 text-left">Letter Number</th>
-                            <th className="p-2.5 text-left">Status</th>
-                            <th className="p-2.5 text-right w-24">Action</th>
+                            <th className="p-2.5 text-left">{t('workflow.institutionName')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.amount')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.letterNumber')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.status')}</th>
+                            <th className="p-2.5 text-right w-24">{t('workflow.action')}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {(!selected.mortgages || selected.mortgages.length === 0) ? (
-                            <tr><td colSpan="5" className="p-6 text-center text-slate-400">No mortgages registered.</td></tr>
+                            <tr><td colSpan="5" className="p-6 text-center text-slate-400">{t('workflow.noMortgages')}</td></tr>
                           ) : (
                             selected.mortgages.map(m => (
                               <tr key={m.id} className="border-t border-slate-100 hover:bg-slate-50">
@@ -557,14 +567,14 @@ export default function SROPanel() {
                                     onClick={() => setShowMortgageDetailsModal(m)}
                                     className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded font-bold text-[11px]"
                                   >
-                                    Details
+                                    {t('workflow.details')}
                                   </button>
                                   <button
                                     onClick={() => setShowLetterModal({ type: 'MORTGAGE', data: m })}
                                     className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded font-bold text-[11px] flex items-center gap-1"
-                                    title="Print Confirmation Letter"
+                                    title={t('workflow.printConfirmationLetter')}
                                   >
-                                    <Printer className="w-3 h-3" /> Letter
+                                    <Printer className="w-3 h-3" /> {t('workflow.letter')}
                                   </button>
                                 </td>
                               </tr>
@@ -580,23 +590,23 @@ export default function SROPanel() {
                 {activeTab === 'injunction' && (
                   <div className="space-y-4">
                     <div className="border border-blue-300 bg-blue-50/70 rounded px-2.5 py-1 inline-block">
-                      <h4 className="text-xs font-bold text-blue-900">Court Injunction List</h4>
+                      <h4 className="text-xs font-bold text-blue-900">{t('workflow.courtInjunctionList')}</h4>
                     </div>
 
                     <div className="border border-slate-200 rounded-lg overflow-hidden">
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200">
-                            <th className="p-2.5 text-left">Court Name</th>
-                            <th className="p-2.5 text-left">Letter Number</th>
-                            <th className="p-2.5 text-left">Date</th>
-                            <th className="p-2.5 text-left">Status</th>
-                            <th className="p-2.5 text-right w-24">Action</th>
+                            <th className="p-2.5 text-left">{t('workflow.courtName')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.letterNumber')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.date')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.status')}</th>
+                            <th className="p-2.5 text-right w-24">{t('workflow.action')}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {(!selected.injunctions || selected.injunctions.length === 0) ? (
-                            <tr><td colSpan="5" className="p-6 text-center text-slate-400">No court injunctions registered.</td></tr>
+                            <tr><td colSpan="5" className="p-6 text-center text-slate-400">{t('workflow.noInjunctions')}</td></tr>
                           ) : (
                             selected.injunctions.map(inj => (
                               <tr key={inj.id} className="border-t border-slate-100 hover:bg-slate-50">
@@ -609,14 +619,14 @@ export default function SROPanel() {
                                     onClick={() => setShowInjunctionDetailsModal(inj)}
                                     className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded font-bold text-[11px]"
                                   >
-                                    Details
+                                    {t('workflow.details')}
                                   </button>
                                   <button
                                     onClick={() => setShowLetterModal({ type: 'INJUNCTION', data: inj })}
                                     className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded font-bold text-[11px] flex items-center gap-1"
-                                    title="Print Confirmation Letter"
+                                    title={t('workflow.printConfirmationLetter')}
                                   >
-                                    <Printer className="w-3 h-3" /> Letter
+                                    <Printer className="w-3 h-3" /> {t('workflow.letter')}
                                   </button>
                                 </td>
                               </tr>
@@ -632,18 +642,18 @@ export default function SROPanel() {
                 {activeTab === 'title' && (
                   <div className="space-y-4">
                     <div className="border border-blue-300 bg-blue-50/70 rounded px-2.5 py-1 inline-block">
-                      <h4 className="text-xs font-bold text-blue-900">Title list</h4>
+                      <h4 className="text-xs font-bold text-blue-900">{t('workflow.titleList')}</h4>
                     </div>
 
                     <div className="border border-slate-200 rounded-lg overflow-hidden">
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200">
-                            <th className="p-2.5 text-left">Title deed id</th>
-                            <th className="p-2.5 text-left">Holder Name</th>
-                            <th className="p-2.5 text-left">Acquisition Type</th>
-                            <th className="p-2.5 text-left">Right Type</th>
-                            <th className="p-2.5 text-right w-24">Action</th>
+                            <th className="p-2.5 text-left">{t('workflow.titleDeedId')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.holderName')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.acquisitionType')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.rightType')}</th>
+                            <th className="p-2.5 text-right w-24">{t('workflow.action')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -654,14 +664,14 @@ export default function SROPanel() {
                             <td className="p-2.5 font-bold text-slate-800">
                               {primaryParty?.organization_name || [primaryParty?.first_name, primaryParty?.father_name, primaryParty?.grandfather_name].filter(Boolean).join(' ') || 'Solomon Kebede Alemu'}
                             </td>
-                            <td className="p-2.5 font-medium">{primaryRight?.acquisition_type || 'Sale'}</td>
-                            <td className="p-2.5 font-medium text-blue-800">{(primaryRight?.right_type || 'OldPossession').replace(/_/g, ' ')}</td>
+                            <td className="p-2.5 font-medium">{translateEnum('acquisitionTypes', primaryRight?.acquisition_type || 'Sale')}</td>
+                            <td className="p-2.5 font-medium text-blue-800">{translateEnum('rightTypes', primaryRight?.right_type || 'OLD_POSSESSION')}</td>
                             <td className="p-2.5 text-right">
                               <button
                                 onClick={() => setShowCertificateModal(true)}
                                 className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold text-xs flex items-center gap-1 ml-auto shadow-sm"
                               >
-                                <Printer className="w-3.5 h-3.5" /> Print
+                                <Printer className="w-3.5 h-3.5" /> {t('workflow.print')}
                               </button>
                             </td>
                           </tr>
@@ -675,24 +685,24 @@ export default function SROPanel() {
                 {activeTab === 'document' && (
                   <div className="space-y-4">
                     <div className="border border-blue-300 bg-blue-50/70 rounded px-2.5 py-1 inline-block">
-                      <h4 className="text-xs font-bold text-blue-900">Submitted Documents</h4>
+                      <h4 className="text-xs font-bold text-blue-900">{t('workflow.submittedDocuments')}</h4>
                     </div>
 
                     <div className="border border-slate-200 rounded-lg overflow-hidden">
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200">
-                            <th className="p-2.5 text-left w-10">No</th>
-                            <th className="p-2.5 text-left">Document Type</th>
-                            <th className="p-2.5 text-left">Category</th>
-                            <th className="p-2.5 text-left">Source / Uploader</th>
-                            <th className="p-2.5 text-left">File Name</th>
-                            <th className="p-2.5 text-right">Actions</th>
+                            <th className="p-2.5 text-left w-10">{t('workflow.numberHeading')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.documentType')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.category')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.sourceUploader')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.fileNameHeading')}</th>
+                            <th className="p-2.5 text-right">{t('workflow.actions')}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {(!selected.documents || selected.documents.length === 0) ? (
-                            <tr><td colSpan="6" className="p-6 text-center text-slate-400">No documents submitted or digitized for this application.</td></tr>
+                            <tr><td colSpan="6" className="p-6 text-center text-slate-400">{t('workflow.noDocumentsSubmitted')}</td></tr>
                           ) : (
                             selected.documents.map((d, i) => {
                               const isFDO = d.uploader_role === 'FDO' || !d.transaction_id;
@@ -713,20 +723,20 @@ export default function SROPanel() {
                                           ? 'bg-emerald-100 text-emerald-800'
                                           : 'bg-purple-100 text-purple-800'
                                     }`}>
-                                      {d.category || 'GENERAL'}
+                                      {d.category ? translateEnum('documentCategories', d.category) : t('workflow.general')}
                                     </span>
                                   </td>
                                   <td className="p-2.5">
                                     {isFDO ? (
                                       <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-bold text-[10px]">
-                                        Front Desk Intake {d.uploader_name ? `(${d.uploader_name})` : ''}
+                                        {t('workflow.frontDeskIntake')} {d.uploader_name ? `(${d.uploader_name})` : ''}
                                       </span>
                                     ) : isRO ? (
                                       <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 font-bold text-[10px]">
-                                        RO Digitized {d.uploader_name ? `(${d.uploader_name})` : ''}
+                                        {t('workflow.roDigitized')} {d.uploader_name ? `(${d.uploader_name})` : ''}
                                       </span>
                                     ) : (
-                                      <span className="text-slate-600 text-[11px]">{d.uploader_name || 'System / DO'}</span>
+                                      <span className="text-slate-600 text-[11px]">{d.uploader_name || t('workflow.systemDo')}</span>
                                     )}
                                   </td>
                                   <td className="p-2.5 font-mono text-[11px] text-slate-600">{d.file_name || d.fileName}</td>
@@ -737,7 +747,7 @@ export default function SROPanel() {
                                         window.open(`/api/documents/${d.id}/preview?token=${token}`, '_blank');
                                       }}
                                       className="p-1.5 bg-slate-100 hover:bg-slate-200 rounded text-slate-700"
-                                      title="View"
+                                      title={t('workflow.view')}
                                     >
                                       <Eye className="w-3.5 h-3.5" />
                                     </button>
@@ -747,7 +757,7 @@ export default function SROPanel() {
                                         window.open(`/api/documents/${d.id}/download?token=${token}`, '_blank');
                                       }}
                                       className="p-1.5 bg-slate-100 hover:bg-slate-200 rounded text-slate-700"
-                                      title="Download"
+                                      title={t('workflow.download')}
                                     >
                                       <Download className="w-3.5 h-3.5" />
                                     </button>
@@ -775,17 +785,17 @@ export default function SROPanel() {
           <div className="bg-white rounded-xl shadow-2xl max-w-md w-full" onClick={e => e.stopPropagation()}>
             <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl">
               <h3 className="font-bold text-xs text-blue-950 flex items-center gap-1.5">
-                <XCircle className="w-4 h-4 text-blue-600" /> Reject Reason Window
+                <XCircle className="w-4 h-4 text-blue-600" /> {t('workflow.rejectReasonWindow')}
               </h3>
               <button onClick={() => setShowRejectModal(false)}><X className="w-4 h-4 text-slate-400" /></button>
             </div>
             <form onSubmit={handleConfirmReject} className="p-5 text-xs space-y-3">
               <p className="text-slate-600">
-                Specify the registration error or reason for returning this task to the Registration Officer:
+                {t('workflow.rejectReturnInstructions')}
               </p>
               <textarea
                 rows={4}
-                placeholder="Write reject reason here..."
+                placeholder={t('workflow.rejectReasonPlaceholder')}
                 value={rejectReason}
                 onChange={e => setRejectReason(e.target.value)}
                 className="w-full p-2.5 border border-slate-300 rounded text-xs focus:ring-2 focus:ring-blue-500"
@@ -793,10 +803,10 @@ export default function SROPanel() {
               />
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
                 <button type="button" onClick={() => setShowRejectModal(false)} className="px-4 py-2 bg-slate-100 rounded font-bold">
-                  Cancel
+                  {t('workflow.cancel')}
                 </button>
                 <button type="submit" disabled={actionLoading} className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold shadow-sm">
-                  {actionLoading ? 'Saving...' : 'Save Rejection'}
+                  {actionLoading ? t('workflow.saving') : t('workflow.saveRejection')}
                 </button>
               </div>
             </form>
@@ -810,17 +820,17 @@ export default function SROPanel() {
           <div className="bg-white rounded-xl shadow-2xl max-w-md w-full" onClick={e => e.stopPropagation()}>
             <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl">
               <h3 className="font-bold text-xs text-rose-950 flex items-center gap-1.5">
-                <Ban className="w-4 h-4 text-rose-600" /> Cancellation Reason Window
+                <Ban className="w-4 h-4 text-rose-600" /> {t('workflow.cancellationReasonWindow')}
               </h3>
               <button onClick={() => setShowCancelModal(false)}><X className="w-4 h-4 text-slate-400" /></button>
             </div>
             <form onSubmit={handleConfirmCancel} className="p-5 text-xs space-y-3">
               <p className="text-slate-600">
-                Specify the legal framework contradiction that requires permanent cancellation of this transaction:
+                {t('workflow.cancelTransactionInstructions')}
               </p>
               <textarea
                 rows={4}
-                placeholder="Write cancellation reason here..."
+                placeholder={t('workflow.cancellationReasonPlaceholder')}
                 value={cancelReason}
                 onChange={e => setCancelReason(e.target.value)}
                 className="w-full p-2.5 border border-slate-300 rounded text-xs focus:ring-2 focus:ring-rose-500"
@@ -828,10 +838,10 @@ export default function SROPanel() {
               />
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
                 <button type="button" onClick={() => setShowCancelModal(false)} className="px-4 py-2 bg-slate-100 rounded font-bold">
-                  Cancel
+                  {t('workflow.cancel')}
                 </button>
                 <button type="submit" disabled={actionLoading} className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded font-bold shadow-sm">
-                  {actionLoading ? 'Saving...' : 'Confirm Cancellation'}
+                  {actionLoading ? t('workflow.saving') : t('workflow.confirmCancellation')}
                 </button>
               </div>
             </form>
@@ -842,6 +852,7 @@ export default function SROPanel() {
       {/* 3. PARTY DETAIL INFORMATION MODAL (Matching Screenshot 2) */}
       {showPartyDetailsModal && (
         <PartyDetailModal
+          t={t}
           party={showPartyDetailsModal}
           onClose={() => setShowPartyDetailsModal(null)}
         />
@@ -850,6 +861,7 @@ export default function SROPanel() {
       {/* 4. RIGHT DETAIL INFORMATION MODAL */}
       {showRightDetailsModal && (
         <RightDetailModal
+          t={t}
           right={showRightDetailsModal}
           onClose={() => setShowRightDetailsModal(null)}
         />
@@ -858,6 +870,7 @@ export default function SROPanel() {
       {/* 5. MORTGAGE DETAIL INFORMATION MODAL */}
       {showMortgageDetailsModal && (
         <MortgageDetailModal
+          t={t}
           mortgage={showMortgageDetailsModal}
           onPrintLetter={() => {
             const m = showMortgageDetailsModal;
@@ -871,6 +884,7 @@ export default function SROPanel() {
       {/* 6. INJUNCTION DETAIL INFORMATION MODAL */}
       {showInjunctionDetailsModal && (
         <InjunctionDetailModal
+          t={t}
           injunction={showInjunctionDetailsModal}
           onPrintLetter={() => {
             const inj = showInjunctionDetailsModal;
@@ -884,6 +898,7 @@ export default function SROPanel() {
       {/* 7. CONFIRMATION LETTER PRINT MODAL */}
       {showLetterModal && selected && (
         <ConfirmationLetterModal
+          t={t}
           letter={showLetterModal}
           txn={selected}
           party={primaryParty}
@@ -894,6 +909,7 @@ export default function SROPanel() {
       {/* 8. TITLE CERTIFICATE PRINT MODAL (Matching Screenshot 3) */}
       {showCertificateModal && selected && (
         <TitleCertificateModal
+          t={t}
           txn={selected}
           party={primaryParty}
           right={primaryRight}
@@ -908,7 +924,7 @@ export default function SROPanel() {
 // ═════════════════════════════════════════════════════════════════════════════
 // PARTY DETAIL INFORMATION MODAL (Matching Screenshot 2)
 // ═════════════════════════════════════════════════════════════════════════════
-function PartyDetailModal({ party, onClose }) {
+function PartyDetailModal({ party, onClose, t }) {
   const isLegal = party.party_type === 'LEGAL';
 
   return (
@@ -916,7 +932,7 @@ function PartyDetailModal({ party, onClose }) {
       <div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl">
           <div className="border border-blue-400 bg-blue-50/80 px-3 py-1 rounded">
-            <h3 className="font-bold text-xs text-blue-950">Party Detail Information</h3>
+            <h3 className="font-bold text-xs text-blue-950">{t('workflow.partyDetailInformation')}</h3>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
         </div>
@@ -926,7 +942,7 @@ function PartyDetailModal({ party, onClose }) {
           <div className="space-y-3 p-4 bg-slate-50/60 border border-slate-200 rounded-lg">
             <div>
               <span className="font-semibold text-slate-600 block mb-1">
-                {isLegal ? 'Institution Name:' : 'Full Name:'}
+                {isLegal ? t('workflow.institutionNameLabel') : t('workflow.fullNameColon')}
               </span>
               <input
                 type="text"
@@ -937,17 +953,17 @@ function PartyDetailModal({ party, onClose }) {
             </div>
 
             <div>
-              <span className="font-semibold text-slate-600 block mb-1">Legal Party Type:</span>
+              <span className="font-semibold text-slate-600 block mb-1">{t('workflow.legalPartyType')}</span>
               <input
                 type="text"
                 readOnly
-                value={party.organization_type || (isLegal ? 'PublicBody' : 'Individual')}
+                value={party.organization_type ? (t(`workflow.legalPartyTypes.${party.organization_type}`) === `workflow.legalPartyTypes.${party.organization_type}` ? party.organization_type : t(`workflow.legalPartyTypes.${party.organization_type}`)) : (isLegal ? t('workflow.legalPartyTypes.PublicBody') : t('workflow.individual'))}
                 className="w-full p-2 border border-slate-300 rounded bg-white"
               />
             </div>
 
             <div>
-              <span className="font-semibold text-slate-600 block mb-1">Tin Number:</span>
+              <span className="font-semibold text-slate-600 block mb-1">{t('workflow.tinNumber')}</span>
               <input
                 type="text"
                 readOnly
@@ -958,31 +974,31 @@ function PartyDetailModal({ party, onClose }) {
 
             {/* Representative Sub-section matching Screenshot 2 */}
             <div className="pt-2 border-t border-slate-200 space-y-2">
-              <h5 className="font-bold text-slate-800 text-[11px]">Representative</h5>
+              <h5 className="font-bold text-slate-800 text-[11px]">{t('workflow.representative')}</h5>
               <div>
-                <span className="text-slate-600 block">First Name:</span>
+                <span className="text-slate-600 block">{t('workflow.firstName')}</span>
                 <input type="text" readOnly value={party.first_name || 'Mulugeta'} className="w-full p-1.5 border border-slate-300 rounded bg-white" />
               </div>
               <div>
-                <span className="text-slate-600 block">Father Name:</span>
+                <span className="text-slate-600 block">{t('workflow.fatherName')}</span>
                 <input type="text" readOnly value={party.father_name || 'Solomon'} className="w-full p-1.5 border border-slate-300 rounded bg-white" />
               </div>
               <div>
-                <span className="text-slate-600 block">Grand Father Name:</span>
+                <span className="text-slate-600 block">{t('workflow.grandfatherName')}</span>
                 <input type="text" readOnly value={party.grandfather_name || 'Alemu'} className="w-full p-1.5 border border-slate-300 rounded bg-white" />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <span className="text-slate-600 block">Gender:</span>
-                  <input type="text" readOnly value={party.sex === 'M' ? 'Male' : party.sex === 'F' ? 'Female' : 'Male'} className="w-full p-1.5 border border-slate-300 rounded bg-white" />
+                  <span className="text-slate-600 block">{t('workflow.gender')}</span>
+                  <input type="text" readOnly value={party.sex === 'F' ? t('workflow.genders.Female') : t('workflow.genders.Male')} className="w-full p-1.5 border border-slate-300 rounded bg-white" />
                 </div>
                 <div>
-                  <span className="text-slate-600 block">Personal Id Type:</span>
-                  <input type="text" readOnly value="Kebele Identification" className="w-full p-1.5 border border-slate-300 rounded bg-white" />
+                  <span className="text-slate-600 block">{t('workflow.personalIdType')}</span>
+                  <input type="text" readOnly value={t('workflow.documentTypes.Kebele Identification')} className="w-full p-1.5 border border-slate-300 rounded bg-white" />
                 </div>
               </div>
               <div>
-                <span className="text-slate-600 block">Personal ID:</span>
+                <span className="text-slate-600 block">{t('workflow.personalId')}</span>
                 <input type="text" readOnly value={party.national_id || 's69'} className="w-full p-1.5 border border-slate-300 rounded bg-white font-mono" />
               </div>
             </div>
@@ -990,45 +1006,45 @@ function PartyDetailModal({ party, onClose }) {
 
           {/* Right Column: Address Information matching Screenshot 2 */}
           <div className="space-y-2 p-4 bg-slate-50/60 border border-slate-200 rounded-lg">
-            <h5 className="font-bold text-slate-800 text-[11px] mb-2">Address Information</h5>
+            <h5 className="font-bold text-slate-800 text-[11px] mb-2">{t('workflow.addressInformation')}</h5>
             <div>
-              <span className="text-slate-600 block">Region:*</span>
+              <span className="text-slate-600 block">{t('workflow.region')}</span>
               <input type="text" readOnly value="Amhara" className="w-full p-1.5 border border-slate-300 rounded bg-white font-medium" />
             </div>
             <div>
-              <span className="text-slate-600 block">Zone:*</span>
+              <span className="text-slate-600 block">{t('workflow.zone')}</span>
               <input type="text" readOnly value="South Wollo" className="w-full p-1.5 border border-slate-300 rounded bg-white" />
             </div>
             <div>
-              <span className="text-slate-600 block">City:*</span>
+              <span className="text-slate-600 block">{t('workflow.city')}</span>
               <input type="text" readOnly value="Kombolcha" className="w-full p-1.5 border border-slate-300 rounded bg-white" />
             </div>
             <div>
-              <span className="text-slate-600 block">Sub City:</span>
+              <span className="text-slate-600 block">{t('workflow.subCity')}</span>
               <input type="text" readOnly value="" className="w-full p-1.5 border border-slate-300 rounded bg-white" />
             </div>
             <div>
-              <span className="text-slate-600 block">Kebele:</span>
+              <span className="text-slate-600 block">{t('workflow.kebele')}</span>
               <input type="text" readOnly value="" className="w-full p-1.5 border border-slate-300 rounded bg-white" />
             </div>
             <div>
-              <span className="text-slate-600 block">Street Number:</span>
+              <span className="text-slate-600 block">{t('workflow.streetNumber')}</span>
               <input type="text" readOnly value="" className="w-full p-1.5 border border-slate-300 rounded bg-white" />
             </div>
             <div>
-              <span className="text-slate-600 block">Street Name:</span>
+              <span className="text-slate-600 block">{t('workflow.streetName')}</span>
               <input type="text" readOnly value="" className="w-full p-1.5 border border-slate-300 rounded bg-white" />
             </div>
             <div>
-              <span className="text-slate-600 block">Woreda:</span>
+              <span className="text-slate-600 block">{t('workflow.woreda')}</span>
               <input type="text" readOnly value="" className="w-full p-1.5 border border-slate-300 rounded bg-white" />
             </div>
             <div>
-              <span className="text-slate-600 block">House Number:</span>
+              <span className="text-slate-600 block">{t('workflow.houseNumber')}</span>
               <input type="text" readOnly value="" className="w-full p-1.5 border border-slate-300 rounded bg-white" />
             </div>
             <div>
-              <span className="text-slate-600 block">P.O.BOX:</span>
+              <span className="text-slate-600 block">{t('workflow.poBox')}</span>
               <input type="text" readOnly value="" className="w-full p-1.5 border border-slate-300 rounded bg-white" />
             </div>
           </div>
@@ -1036,7 +1052,7 @@ function PartyDetailModal({ party, onClose }) {
 
         <div className="flex justify-end p-4 border-t border-slate-200">
           <button onClick={onClose} className="px-5 py-2 bg-slate-200 hover:bg-slate-300 font-bold rounded text-xs">
-            Close
+            {t('workflow.close')}
           </button>
         </div>
       </div>
@@ -1048,7 +1064,13 @@ function PartyDetailModal({ party, onClose }) {
 // ═════════════════════════════════════════════════════════════════════════════
 // TITLE CERTIFICATE PRINT MODAL (Matching Screenshot 3)
 // ═════════════════════════════════════════════════════════════════════════════
-function TitleCertificateModal({ txn, party, right, onClose }) {
+function TitleCertificateModal({ txn, party, right, onClose, t }) {
+  const enumLabel = (namespace, value) => {
+    if (!value) return value;
+    const key = `workflow.${namespace}.${value}`;
+    const translated = t(key);
+    return translated === key ? String(value).replace(/_/g, ' ') : translated;
+  };
   const holderName = party?.organization_name || [party?.first_name, party?.father_name, party?.grandfather_name].filter(Boolean).join(' ') || 'Solomon Kebede Alemu';
   const certificateNo = txn.certificate_number || `ET-${txn.transaction_number || '2026-AA-0988'}`;
   const upid = txn.parcel_code || 'SN001010101005';
@@ -1065,14 +1087,14 @@ function TitleCertificateModal({ txn, party, right, onClose }) {
         <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl print:hidden">
           <div className="flex items-center gap-2">
             <Award className="w-4 h-4 text-blue-700" />
-            <h3 className="font-bold text-sm text-slate-800">Title Certificate Preview</h3>
+            <h3 className="font-bold text-sm text-slate-800">{t('workflow.titleCertificatePreview')}</h3>
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={handlePrint}
               className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold flex items-center gap-1.5 shadow-sm"
             >
-              <Printer className="w-3.5 h-3.5" /> Print Certificate
+              <Printer className="w-3.5 h-3.5" /> {t('workflow.printCertificate')}
             </button>
             <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
           </div>
@@ -1101,8 +1123,8 @@ function TitleCertificateModal({ txn, party, right, onClose }) {
 
             {/* Photo Placeholder matching Screenshot 3 top-right */}
             <div className="absolute top-0 right-0 w-20 h-24 border border-dashed border-slate-400 bg-slate-50 flex flex-col items-center justify-center text-[9px] text-slate-400 text-center p-1">
-              <span>Photograph</span>
-              <span>/ Coloured</span>
+              <span>{t('workflow.photograph')}</span>
+              <span>{t('workflow.coloured')}</span>
             </div>
           </div>
 
@@ -1155,7 +1177,7 @@ function TitleCertificateModal({ txn, party, right, onClose }) {
                   <polygon points="50,30 130,25 125,85 55,80" fill="rgba(239, 68, 68, 0.15)" stroke="#ef4444" strokeWidth="2" />
                   <line x1="50" y1="30" x2="125" y2="85" stroke="#fca5a5" strokeWidth="0.7" strokeDasharray="3 3" />
                   <line x1="130" y1="25" x2="55" y2="80" stroke="#fca5a5" strokeWidth="0.7" strokeDasharray="3 3" />
-                  <text x="80" y="58" fontSize="8" fill="#991b1b" fontWeight="bold">PARCEL</text>
+                  <text x="80" y="58" fontSize="8" fill="#991b1b" fontWeight="bold">{t('workflow.parcel')}</text>
                 </svg>
                 <span className="text-[9px] font-mono text-slate-600 mt-1">UPID: {upid}</span>
               </div>
@@ -1165,9 +1187,9 @@ function TitleCertificateModal({ txn, party, right, onClose }) {
                 <table className="w-full text-center border border-slate-300 text-[9px]">
                   <thead>
                     <tr className="bg-slate-100 border-b border-slate-300 font-bold">
-                      <th className="p-1">Point ID</th>
-                      <th className="p-1">X (North)</th>
-                      <th className="p-1">Y (East)</th>
+                      <th className="p-1">{t('workflow.pointId')}</th>
+                      <th className="p-1">{t('workflow.xNorth')}</th>
+                      <th className="p-1">{t('workflow.yEast')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1180,7 +1202,7 @@ function TitleCertificateModal({ txn, party, right, onClose }) {
 
                 <div className="pt-1 grid grid-cols-2 gap-1 text-[9px]">
                   <div><span className="text-slate-500">ስፋት / Area:</span> <strong>{txn.area_sqm || '254.70'} m²</strong></div>
-                  <div><span className="text-slate-500">አገልግሎት / Land Use:</span> <strong>{txn.land_use || 'Residence'}</strong></div>
+                  <div><span className="text-slate-500">{t('workflow.landUse')}:</span> <strong>{enumLabel('landUses', txn.land_use) || 'Residence'}</strong></div>
                   <div><span className="text-slate-500">ክፍለ ከተማ / Sub-City:</span> <strong>{txn.sub_city || '—'}</strong></div>
                   <div><span className="text-slate-500">ወረዳ / Woreda:</span> <strong>{txn.woreda || '03'}</strong></div>
                 </div>
@@ -1196,11 +1218,11 @@ function TitleCertificateModal({ txn, party, right, onClose }) {
             <div className="grid grid-cols-3 gap-3 text-[10px] pt-1">
               <div>
                 <span className="text-slate-500 block">የመብት ዓይነት / Right Type:</span>
-                <span className="font-bold text-slate-800">{(right?.right_type || 'OldPossession').replace(/_/g, ' ')}</span>
+                <span className="font-bold text-slate-800">{enumLabel('rightTypes', right?.right_type || 'OLD_POSSESSION')}</span>
               </div>
               <div>
                 <span className="text-slate-500 block">አመጣጥ / Acquisition Type:</span>
-                <span className="font-bold text-slate-800">{right?.acquisition_type || 'Sale'}</span>
+                <span className="font-bold text-slate-800">{enumLabel('acquisitionTypes', right?.acquisition_type || 'Sale')}</span>
               </div>
               <div>
                 <span className="text-slate-500 block">የመብቱ መጀመሪያ / Start Date:</span>
@@ -1219,13 +1241,13 @@ function TitleCertificateModal({ txn, party, right, onClose }) {
             <div className="grid grid-cols-3 gap-6 pt-3 items-end">
               <div>
                 <div className="border-b border-slate-400 pb-1 text-center font-bold text-slate-800">
-                  Senior Registration Officer
+                  {t('workflow.seniorRegistrationOfficer')}
                 </div>
                 <span className="block text-center text-[8px] text-slate-500 mt-0.5">ያረጋገጠው ከፍተኛ ምዝገባ መኮንን / Registrar</span>
               </div>
               <div className="text-center">
                 <div className="w-16 h-16 border-2 border-slate-300 rounded-full mx-auto flex items-center justify-center text-[8px] text-slate-400">
-                  OFFICIAL SEAL
+                  {t('workflow.officialSeal')}
                 </div>
               </div>
               <div>
@@ -1241,13 +1263,13 @@ function TitleCertificateModal({ txn, party, right, onClose }) {
         {/* Bottom modal actions */}
         <div className="flex justify-end gap-2 p-4 border-t border-slate-200 bg-slate-50 rounded-b-xl print:hidden">
           <button onClick={onClose} className="px-4 py-2 bg-slate-200 hover:bg-slate-300 font-bold rounded text-xs">
-            Close
+            {t('workflow.close')}
           </button>
           <button
             onClick={handlePrint}
             className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded text-xs flex items-center gap-1.5 shadow-sm"
           >
-            <Printer className="w-4 h-4" /> Print
+            <Printer className="w-4 h-4" /> {t('workflow.print')}
           </button>
         </div>
       </div>
@@ -1259,7 +1281,7 @@ function TitleCertificateModal({ txn, party, right, onClose }) {
 // ═════════════════════════════════════════════════════════════════════════════
 // RIGHT DETAIL INFORMATION MODAL
 // ═════════════════════════════════════════════════════════════════════════════
-function RightDetailModal({ right, onClose }) {
+function RightDetailModal({ right, onClose, t }) {
   let parsedDesc = {};
   try {
     if (typeof right.description === 'string' && right.description.startsWith('{')) {
@@ -1279,7 +1301,7 @@ function RightDetailModal({ right, onClose }) {
       <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl">
           <div className="border border-blue-400 bg-blue-50/80 px-3 py-1 rounded">
-            <h3 className="font-bold text-xs text-blue-950">Right Detail Information</h3>
+            <h3 className="font-bold text-xs text-blue-950">{t('workflow.rightDetailInformation')}</h3>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
         </div>
@@ -1287,50 +1309,50 @@ function RightDetailModal({ right, onClose }) {
         <div className="p-6 text-xs space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">Right Type:</span>
-              <input type="text" readOnly value={(right.right_type || '').replace(/_/g, ' ')} className="w-full p-2 border border-slate-300 rounded bg-slate-50 font-bold text-blue-900" />
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.rightType')}</span>
+              <input type="text" readOnly value={t(`workflow.rightTypes.${right.right_type}`)} className="w-full p-2 border border-slate-300 rounded bg-slate-50 font-bold text-blue-900" />
             </div>
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">Acquisition Type:</span>
-              <input type="text" readOnly value={right.acquisition_type || '—'} className="w-full p-2 border border-slate-300 rounded bg-slate-50" />
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.acquisitionType')}</span>
+              <input type="text" readOnly value={right.acquisition_type ? t(`workflow.acquisitionTypes.${right.acquisition_type}`) : '—'} className="w-full p-2 border border-slate-300 rounded bg-slate-50" />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">Begin Life Span:</span>
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.beginLifeSpan')}</span>
               <input type="text" readOnly value={right.start_date ? new Date(right.start_date).toLocaleDateString() : '—'} className="w-full p-2 border border-slate-300 rounded bg-slate-50" />
             </div>
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">End Life Span:</span>
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.endLifeSpan')}</span>
               <input type="text" readOnly value={right.end_date ? new Date(right.end_date).toLocaleDateString() : '—'} className="w-full p-2 border border-slate-300 rounded bg-slate-50" />
             </div>
           </div>
 
           {isLease && (
             <div className="p-3 bg-amber-50/50 border border-amber-200 rounded-lg space-y-3">
-              <h5 className="font-bold text-amber-900 text-[11px]">Lease Financial Information</h5>
+              <h5 className="font-bold text-amber-900 text-[11px]">{t('workflow.leaseFinancialInformation')}</h5>
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <span className="text-slate-600 block text-[11px]">Lease Payment:</span>
+                  <span className="text-slate-600 block text-[11px]">{t('workflow.leasePayment')}</span>
                   <input type="text" readOnly value={parsedDesc.lease_payment ? `${Number(parsedDesc.lease_payment).toLocaleString()} ETB` : '—'} className="w-full p-1.5 border border-slate-300 rounded bg-white font-mono" />
                 </div>
                 <div>
-                  <span className="text-slate-600 block text-[11px]">Down Payment:</span>
+                  <span className="text-slate-600 block text-[11px]">{t('workflow.downPayment')}</span>
                   <input type="text" readOnly value={parsedDesc.down_payment ? `${Number(parsedDesc.down_payment).toLocaleString()} ETB` : '—'} className="w-full p-1.5 border border-slate-300 rounded bg-white font-mono" />
                 </div>
                 <div>
-                  <span className="text-slate-600 block text-[11px] font-bold">Annual Payment:</span>
+                  <span className="text-slate-600 block text-[11px] font-bold">{t('workflow.annualPayment')}</span>
                   <input type="text" readOnly value={annualPayment ? `${Number(annualPayment).toLocaleString()} ETB` : '—'} className="w-full p-1.5 border border-amber-300 rounded bg-[#fef9c3] font-mono font-bold" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div>
-                  <span className="text-slate-600 block text-[11px]">Payment/m²:</span>
+                  <span className="text-slate-600 block text-[11px]">{t('workflow.paymentPerSqm')}</span>
                   <input type="text" readOnly value={parsedDesc.payment_per_m2 ? `${Number(parsedDesc.payment_per_m2).toLocaleString()} ETB/m²` : '—'} className="w-full p-1.5 border border-slate-300 rounded bg-white font-mono" />
                 </div>
                 <div>
-                  <span className="text-slate-600 block text-[11px]">Lease Payment End Date:</span>
+                  <span className="text-slate-600 block text-[11px]">{t('workflow.leasePaymentEndDate')}</span>
                   <input type="text" readOnly value={parsedDesc.lease_payment_end_date ? new Date(parsedDesc.lease_payment_end_date).toLocaleDateString() : '—'} className="w-full p-1.5 border border-slate-300 rounded bg-white" />
                 </div>
               </div>
@@ -1338,11 +1360,11 @@ function RightDetailModal({ right, onClose }) {
           )}
 
           <div>
-            <span className="text-slate-600 block mb-1 font-semibold">Description / Notes:</span>
+            <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.notesDescriptionLabel')}</span>
             <textarea
               readOnly
               rows={2}
-              value={typeof right.description === 'string' && !right.description.startsWith('{') ? right.description : parsedDesc.notes || 'No additional notes registered.'}
+              value={typeof right.description === 'string' && !right.description.startsWith('{') ? right.description : parsedDesc.notes || t('workflow.noAdditionalNotesRegistered')}
               className="w-full p-2 border border-slate-300 rounded bg-slate-50 text-slate-700"
             />
           </div>
@@ -1350,7 +1372,7 @@ function RightDetailModal({ right, onClose }) {
 
         <div className="flex justify-end p-4 border-t border-slate-200 bg-slate-50 rounded-b-xl">
           <button onClick={onClose} className="px-5 py-2 bg-slate-200 hover:bg-slate-300 font-bold rounded text-xs">
-            Close
+            {t('workflow.close')}
           </button>
         </div>
       </div>
@@ -1362,13 +1384,13 @@ function RightDetailModal({ right, onClose }) {
 // ═════════════════════════════════════════════════════════════════════════════
 // MORTGAGE DETAIL INFORMATION MODAL
 // ═════════════════════════════════════════════════════════════════════════════
-function MortgageDetailModal({ mortgage, onPrintLetter, onClose }) {
+function MortgageDetailModal({ mortgage, onPrintLetter, onClose, t }) {
   return (
     <div className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-3" onClick={onClose}>
       <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl">
           <div className="border border-blue-400 bg-blue-50/80 px-3 py-1 rounded">
-            <h3 className="font-bold text-xs text-blue-950">Mortgage Detail Information</h3>
+            <h3 className="font-bold text-xs text-blue-950">{t('workflow.mortgageDetailInformation')}</h3>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
         </div>
@@ -1376,50 +1398,50 @@ function MortgageDetailModal({ mortgage, onPrintLetter, onClose }) {
         <div className="p-6 text-xs space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">Mortgagee / Bank:</span>
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.mortgageeBank')}</span>
               <input type="text" readOnly value={mortgage.mortgagee_name} className="w-full p-2 border border-slate-300 rounded bg-slate-50 font-bold text-slate-900" />
             </div>
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">Status:</span>
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.status')}</span>
               <div className="pt-1.5"><StatusBadge status={mortgage.status || 'ACTIVE'} /></div>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">Mortgage Amount:</span>
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.mortgageAmount')}</span>
               <input type="text" readOnly value={`${Number(mortgage.mortgage_amount).toLocaleString()} ${mortgage.currency || 'ETB'}`} className="w-full p-2 border border-slate-300 rounded bg-slate-50 font-mono font-bold" />
             </div>
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">Loan Agreement / Letter No:</span>
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.loanAgreementLetter')}</span>
               <input type="text" readOnly value={mortgage.loan_agreement_number || '—'} className="w-full p-2 border border-slate-300 rounded bg-slate-50 font-mono" />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">Registration Date:</span>
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.registrationDate')}</span>
               <input type="text" readOnly value={mortgage.start_date ? new Date(mortgage.start_date).toLocaleDateString() : '—'} className="w-full p-2 border border-slate-300 rounded bg-slate-50" />
             </div>
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">Expiry Date:</span>
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.expiryDate')}</span>
               <input type="text" readOnly value={mortgage.end_date ? new Date(mortgage.end_date).toLocaleDateString() : '—'} className="w-full p-2 border border-slate-300 rounded bg-slate-50" />
             </div>
           </div>
 
           {mortgage.cancellation_reference && (
             <div className="p-3 bg-rose-50 border border-rose-200 rounded">
-              <span className="text-rose-900 font-semibold block mb-1">Release / Cancellation Reference:</span>
+              <span className="text-rose-900 font-semibold block mb-1">{t('workflow.releaseCancellationReference')}</span>
               <span className="font-mono text-rose-800">{mortgage.cancellation_reference}</span>
             </div>
           )}
 
           <div>
-            <span className="text-slate-600 block mb-1 font-semibold">Notes / Purpose:</span>
+            <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.notesPurpose')}</span>
             <textarea
               readOnly
               rows={2}
-              value={mortgage.description || 'No additional notes recorded.'}
+              value={mortgage.description || t('workflow.noAdditionalNotesRegistered')}
               className="w-full p-2 border border-slate-300 rounded bg-slate-50 text-slate-700"
             />
           </div>
@@ -1430,10 +1452,10 @@ function MortgageDetailModal({ mortgage, onPrintLetter, onClose }) {
             onClick={onPrintLetter}
             className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-xs flex items-center gap-1.5 shadow-sm"
           >
-            <Printer className="w-3.5 h-3.5" /> Print Confirmation Letter
+            <Printer className="w-3.5 h-3.5" /> {t('workflow.printConfirmationLetter')}
           </button>
           <button onClick={onClose} className="px-5 py-2 bg-slate-200 hover:bg-slate-300 font-bold rounded text-xs">
-            Close
+            {t('workflow.close')}
           </button>
         </div>
       </div>
@@ -1445,13 +1467,13 @@ function MortgageDetailModal({ mortgage, onPrintLetter, onClose }) {
 // ═════════════════════════════════════════════════════════════════════════════
 // COURT INJUNCTION DETAIL INFORMATION MODAL
 // ═════════════════════════════════════════════════════════════════════════════
-function InjunctionDetailModal({ injunction, onPrintLetter, onClose }) {
+function InjunctionDetailModal({ injunction, onPrintLetter, onClose, t }) {
   return (
     <div className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-3" onClick={onClose}>
       <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl">
           <div className="border border-blue-400 bg-blue-50/80 px-3 py-1 rounded">
-            <h3 className="font-bold text-xs text-blue-950">Court Injunction Detail Information</h3>
+            <h3 className="font-bold text-xs text-blue-950">{t('workflow.courtInjunctionDetailInformation')}</h3>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
         </div>
@@ -1459,39 +1481,39 @@ function InjunctionDetailModal({ injunction, onPrintLetter, onClose }) {
         <div className="p-6 text-xs space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">Court Name:</span>
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.courtName')}</span>
               <input type="text" readOnly value={injunction.court_name} className="w-full p-2 border border-slate-300 rounded bg-slate-50 font-bold text-slate-900" />
             </div>
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">Status:</span>
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.status')}</span>
               <div className="pt-1.5"><StatusBadge status={injunction.status || 'ACTIVE'} /></div>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">Case / File Number:</span>
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.caseFileNumber')}</span>
               <input type="text" readOnly value={injunction.case_number} className="w-full p-2 border border-slate-300 rounded bg-slate-50 font-mono font-bold" />
             </div>
             <div>
-              <span className="text-slate-600 block mb-1 font-semibold">Injunction Date:</span>
+              <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.injunctionDate')}</span>
               <input type="text" readOnly value={injunction.injunction_date ? new Date(injunction.injunction_date).toLocaleDateString() : '—'} className="w-full p-2 border border-slate-300 rounded bg-slate-50" />
             </div>
           </div>
 
           {injunction.cancellation_reference && (
             <div className="p-3 bg-rose-50 border border-rose-200 rounded">
-              <span className="text-rose-900 font-semibold block mb-1">Release / Cancellation Reference:</span>
+              <span className="text-rose-900 font-semibold block mb-1">{t('workflow.releaseCancellationReference')}</span>
               <span className="font-mono text-rose-800">{injunction.cancellation_reference}</span>
             </div>
           )}
 
           <div>
-            <span className="text-slate-600 block mb-1 font-semibold">Injunction Details / Reason:</span>
+            <span className="text-slate-600 block mb-1 font-semibold">{t('workflow.injunctionDetailsReason')}</span>
             <textarea
               readOnly
               rows={3}
-              value={injunction.reason || 'Pending judicial decree.'}
+              value={injunction.reason || t('workflow.pendingJudicialDecree')}
               className="w-full p-2 border border-slate-300 rounded bg-slate-50 text-slate-700"
             />
           </div>
@@ -1502,10 +1524,10 @@ function InjunctionDetailModal({ injunction, onPrintLetter, onClose }) {
             onClick={onPrintLetter}
             className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-xs flex items-center gap-1.5 shadow-sm"
           >
-            <Printer className="w-3.5 h-3.5" /> Print Confirmation Letter
+            <Printer className="w-3.5 h-3.5" /> {t('workflow.printConfirmationLetter')}
           </button>
           <button onClick={onClose} className="px-5 py-2 bg-slate-200 hover:bg-slate-300 font-bold rounded text-xs">
-            Close
+            {t('workflow.close')}
           </button>
         </div>
       </div>
@@ -1517,7 +1539,7 @@ function InjunctionDetailModal({ injunction, onPrintLetter, onClose }) {
 // ═════════════════════════════════════════════════════════════════════════════
 // CONFIRMATION LETTER PRINT MODAL (MORTGAGE / COURT INJUNCTION)
 // ═════════════════════════════════════════════════════════════════════════════
-function ConfirmationLetterModal({ letter, txn, party, onClose }) {
+function ConfirmationLetterModal({ letter, txn, party, onClose, t }) {
   const isMortgage = letter.type === 'MORTGAGE';
   const item = letter.data || {};
   const isCancelled = item.status === 'RELEASED' || item.status === 'CANCELLED';
@@ -1540,8 +1562,8 @@ function ConfirmationLetterModal({ letter, txn, party, onClose }) {
             <FileText className="w-4 h-4 text-emerald-700" />
             <h3 className="font-bold text-sm text-slate-800">
               {isMortgage
-                ? (isCancelled ? 'Mortgage Cancellation Confirmation Letter' : 'Mortgage Registration Confirmation Letter')
-                : (isCancelled ? 'Court Injunction Cancellation Confirmation Letter' : 'Court Injunction Registration Confirmation Letter')}
+                ? (isCancelled ? t('workflow.mortgageCancellationConfirmationLetter') : t('workflow.mortgageRegistrationConfirmationLetter'))
+                : (isCancelled ? t('workflow.injunctionCancellationConfirmationLetter') : t('workflow.injunctionRegistrationConfirmationLetter'))}
             </h3>
           </div>
           <div className="flex items-center gap-2">
@@ -1549,7 +1571,7 @@ function ConfirmationLetterModal({ letter, txn, party, onClose }) {
               onClick={handlePrint}
               className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold flex items-center gap-1.5 shadow-sm"
             >
-              <Printer className="w-3.5 h-3.5" /> Print Letter
+              <Printer className="w-3.5 h-3.5" /> {t('workflow.printLetter')}
             </button>
             <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
           </div>
@@ -1626,10 +1648,10 @@ function ConfirmationLetterModal({ letter, txn, party, onClose }) {
             <table className="w-full text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-700">
                 <tr>
-                  <th className="p-2 text-left">Parcel UPID</th>
-                  <th className="p-2 text-left">Landholder Name</th>
-                  <th className="p-2 text-left">{isMortgage ? 'Loan Agreement / Amount' : 'Court Case Number'}</th>
-                  <th className="p-2 text-left">Status</th>
+                  <th className="p-2 text-left">{t('workflow.parcelUpid')}</th>
+                  <th className="p-2 text-left">{t('workflow.landholderName')}</th>
+                  <th className="p-2 text-left">{isMortgage ? t('workflow.loanAgreementAmount') : t('workflow.courtCaseNumber')}</th>
+                  <th className="p-2 text-left">{t('workflow.status')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1653,7 +1675,7 @@ function ConfirmationLetterModal({ letter, txn, party, onClose }) {
           <div className="pt-6 grid grid-cols-2 gap-8 items-end text-xs">
             <div className="space-y-1">
               <div className="border-b border-slate-400 pb-1 font-bold text-slate-900">
-                Senior Registration Officer / ከፍተኛ ምዝገባ መኮንን
+                {t('workflow.seniorRegistrationOfficer')} / ከፍተኛ ምዝገባ መኮንን
               </div>
               <p className="text-[10px] text-slate-500">ፊርማና ስም / Signature & Registrar Full Name</p>
               <p className="text-[10px] text-slate-600 font-mono pt-1">ቀን / Date: {issueDate}</p>
@@ -1661,7 +1683,7 @@ function ConfirmationLetterModal({ letter, txn, party, onClose }) {
 
             <div className="text-center">
               <div className="w-20 h-20 border-2 border-slate-400 rounded-full mx-auto flex items-center justify-center text-[9px] text-slate-400 font-bold">
-                OFFICIAL SEAL
+                {t('workflow.officialSeal')}
               </div>
               <span className="text-[9px] text-slate-500 mt-1 block">የመ/ቤቱ ህጋዊ ማህተም</span>
             </div>
@@ -1671,13 +1693,13 @@ function ConfirmationLetterModal({ letter, txn, party, onClose }) {
         {/* Bottom modal actions */}
         <div className="flex justify-end gap-2 p-4 border-t border-slate-200 bg-slate-50 rounded-b-xl print:hidden">
           <button onClick={onClose} className="px-4 py-2 bg-slate-200 hover:bg-slate-300 font-bold rounded text-xs">
-            Close
+            {t('workflow.close')}
           </button>
           <button
             onClick={handlePrint}
             className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-xs flex items-center gap-1.5 shadow-sm"
           >
-            <Printer className="w-4 h-4" /> Print
+            <Printer className="w-4 h-4" /> {t('workflow.print')}
           </button>
         </div>
       </div>

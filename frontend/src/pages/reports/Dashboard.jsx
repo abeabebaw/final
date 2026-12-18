@@ -6,6 +6,7 @@ import {
 } from 'recharts';
 import { FileText, MapPin, List, CheckCircle, Clock, Filter, Download } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 const COLORS = ['#1e3a8a', '#0f766e', '#d97706', '#dc2626', '#0284c7', '#7c3aed', '#16a34a'];
 
@@ -35,6 +36,7 @@ const formatRightType = (rightType) => {
 };
 
 export default function Dashboard() {
+  const { t } = useLanguage();
   const [stats, setStats] = useState(null);
   const [leadTime, setLeadTime] = useState([]);
   const [empPerf, setEmpPerf] = useState([]);
@@ -117,28 +119,28 @@ export default function Dashboard() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      toast.success('Analytics report downloaded as CSV!');
+      toast.success(t('analyticsDownloaded'));
     } catch (err) {
-      toast.error('Failed to export CSV');
+      toast.error(t('failedToExportCsv'));
     }
   };
 
   if (!stats && loadError) {
     return (
       <div className="p-6 text-center text-rose-700" role="alert">
-        <p>{loadError}</p>
+        <p>{loadError || t('failedToLoadAnalytics')}</p>
         <button
           type="button"
           onClick={fetchDashboardData}
           className="mt-3 rounded bg-blue-900 px-3 py-1.5 text-white hover:bg-blue-800"
         >
-          Retry
+          {t('retry')}
         </button>
       </div>
     );
   }
 
-  if (!stats) return <div className="p-6 text-slate-500">Loading Business Intelligence Dashboard...</div>;
+  if (!stats) return <div className="p-6 text-slate-500">{t('loading')} {t('dashboardTitle')}...</div>;
 
   return (
     <div className="space-y-6">
@@ -146,27 +148,27 @@ export default function Dashboard() {
       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Clock className="w-6 h-6 text-blue-600" /> CRPRS BI & Analytics Dashboard
+            <Clock className="w-6 h-6 text-blue-600" /> {t('dashboardModule')}
           </h2>
-          <p className="text-xs text-slate-500">Kombolcha City Cadastre & Real Property BI Reporting Module</p>
+          <p className="text-xs text-slate-500">{t('dashboardDescription')}</p>
         </div>
 
         {/* Global Filter Bar */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="flex items-center gap-1 text-slate-500 font-semibold"><Filter className="w-3.5 h-3.5"/> Filters:</span>
+          <span className="flex items-center gap-1 text-slate-500 font-semibold"><Filter className="w-3.5 h-3.5"/> {t('filters')}:</span>
           <select value={selectedYear} onChange={e => setSelectedYear(e.target.value)} className="p-1.5 border border-slate-300 rounded bg-slate-50">
-            <option value="All">All Years</option>
+            <option value="All">{t('allYears')}</option>
             <option value="2026">2026</option>
             <option value="2025">2025</option>
           </select>
           <select value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} className="p-1.5 border border-slate-300 rounded bg-slate-50">
-            <option value="All">All Months</option>
+            <option value="All">{t('allMonths')}</option>
             {MONTHS.map(m => (
               <option key={m.value} value={m.value}>{m.label}</option>
             ))}
           </select>
           <button onClick={handleExportCSV} className="px-3 py-1.5 bg-blue-900 hover:bg-blue-800 text-white rounded font-medium flex items-center gap-1">
-            <Download className="w-3.5 h-3.5" /> Export Data
+            <Download className="w-3.5 h-3.5" /> {t('exportData')}
           </button>
         </div>
       </div>
@@ -176,7 +178,7 @@ export default function Dashboard() {
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
           <div>
             <div className="text-2xl font-extrabold text-slate-900">{stats.totalApplications}</div>
-            <div className="text-xs text-slate-500 font-medium">Total Applications</div>
+            <div className="text-xs text-slate-500 font-medium">{t('totalApplications')}</div>
           </div>
           <div className="p-3 bg-blue-50 text-blue-600 rounded-lg"><FileText className="w-6 h-6"/></div>
         </div>
@@ -184,7 +186,7 @@ export default function Dashboard() {
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
           <div>
             <div className="text-2xl font-extrabold text-emerald-600">{stats.registeredParcels}</div>
-            <div className="text-xs text-slate-500 font-medium font-medium">Registered Parcels</div>
+            <div className="text-xs text-slate-500 font-medium font-medium">{t('registeredParcels')}</div>
           </div>
           <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg"><MapPin className="w-6 h-6"/></div>
         </div>
@@ -192,7 +194,7 @@ export default function Dashboard() {
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
           <div>
             <div className="text-2xl font-extrabold text-amber-600">{stats.pendingTransactions}</div>
-            <div className="text-xs text-slate-500 font-medium">Pending Transactions</div>
+            <div className="text-xs text-slate-500 font-medium">{t('pendingTransactions')}</div>
           </div>
           <div className="p-3 bg-amber-50 text-amber-600 rounded-lg"><List className="w-6 h-6"/></div>
         </div>
@@ -200,7 +202,7 @@ export default function Dashboard() {
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
           <div>
             <div className="text-2xl font-extrabold text-indigo-600">{stats.completedApplications}</div>
-            <div className="text-xs text-slate-500 font-medium">Completed Deliveries</div>
+            <div className="text-xs text-slate-500 font-medium">{t('completedDeliveries')}</div>
           </div>
           <div className="p-3 bg-indigo-50 text-indigo-600 rounded-lg"><CheckCircle className="w-6 h-6"/></div>
         </div>
@@ -211,11 +213,11 @@ export default function Dashboard() {
         {/* Chart 1: Lead Time Report */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
           <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-2">
-            Average Lead Time by Application Type (Hours)
+            {t('averageLeadTime')}
           </h3>
           {leadTime.length === 0 ? (
             <div className="h-[260px] flex items-center justify-center text-xs text-slate-400">
-              No completed application data for selected filter.
+              {t('noCompletedApplicationData')}
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={260}>
@@ -233,11 +235,11 @@ export default function Dashboard() {
         {/* Chart 2: Property Right Report */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
           <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-2">
-            Property Right Distribution
+            {t('propertyRightDistribution')}
           </h3>
           {propertyRightsData.length === 0 ? (
             <div className="h-[260px] flex items-center justify-center text-xs text-slate-400">
-              No active property rights recorded.
+              {t('noActivePropertyRights')}
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={260}>
@@ -255,11 +257,11 @@ export default function Dashboard() {
         {/* Chart 3: Employee Performance */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
           <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-2">
-            Employee Performance (Transactions Processed)
+            {t('employeePerformance')}
           </h3>
           {empPerf.length === 0 ? (
             <div className="h-[260px] flex items-center justify-center text-xs text-slate-400">
-              No processed transactions for selected filter.
+              {t('noProcessedTransactions')}
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={260}>
@@ -277,11 +279,11 @@ export default function Dashboard() {
         {/* Chart 4: Property Owner Demographics */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
           <h3 className="font-bold text-slate-800 text-sm border-b border-slate-100 pb-2">
-            Property Owner Demographics by Age & Gender
+            {t('ownerDemographics')}
           </h3>
           {demographicsData.length === 0 || demographicsData.every(d => d.Male === 0 && d.Female === 0) ? (
             <div className="h-[260px] flex items-center justify-center text-xs text-slate-400">
-              No property owner demographic data recorded.
+              {t('noOwnerDemographics')}
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={260}>

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import API from '../../api/client';
 import toast from 'react-hot-toast';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { createWorkflowTranslator } from '../../i18n/translations.workflow';
 import { 
   Save, RotateCcw, Search, X, CheckCircle, ChevronRight, ChevronLeft, 
   FileText, User, MapPin, Plus, Trash2, ShieldAlert
@@ -38,6 +40,8 @@ export default function ApplicationForm() {
   const { id } = useParams();
   const isEditMode = Boolean(id);
   const navigate = useNavigate();
+  const { language, t: sharedT } = useLanguage();
+  const t = createWorkflowTranslator(language, sharedT);
 
   const [parcels, setParcels] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -148,7 +152,7 @@ export default function ApplicationForm() {
           }
         })
         .catch(err => {
-          toast.error('Failed to load former application data');
+          toast.error(t('workflow.formFailedFormerApplication'));
           console.error(err);
         })
         .finally(() => setFetchingApp(false));
@@ -193,7 +197,7 @@ export default function ApplicationForm() {
       if (!selectedParcelsList.some(p => p.parcelCode === found.parcelCode)) {
         setSelectedParcelsList([{ id: found.id, parcelCode: found.parcelCode }]);
       }
-      toast.success(`Parcel ${found.parcelCode} selected`);
+      toast.success(t('workflow.formParcelSelected', { parcelCode: found.parcelCode }));
     }
   };
 
@@ -201,7 +205,7 @@ export default function ApplicationForm() {
     const code = selectedParcelInput || form.parcel_code || `PRC-${Date.now().toString().slice(-6)}`;
     if (!code) return;
     if (selectedParcelsList.some(p => p.parcelCode === code)) {
-      toast.error('Parcel already added to list');
+      toast.error(t('workflow.formParcelAlreadyAdded'));
       return;
     }
     const found = parcels.find(p => p.parcelCode === code || p.id === code);
@@ -213,7 +217,7 @@ export default function ApplicationForm() {
       parcel_code: code
     }));
     setSelectedParcelInput('');
-    toast.success('Parcel added to list');
+    toast.success(t('workflow.formParcelAdded'));
   };
 
   const handleRemoveParcel = (parcelId) => {
@@ -223,12 +227,12 @@ export default function ApplicationForm() {
   const handleAddDocument = () => {
     if (!selectedDocInput) return;
     if (requiredDocsList.some(d => d.docType === selectedDocInput)) {
-      toast.error('Document type already added');
+      toast.error(t('workflow.formDocumentAlreadyAdded'));
       return;
     }
     const newId = Date.now();
     setRequiredDocsList([...requiredDocsList, { id: newId, docType: selectedDocInput }]);
-    toast.success('Document type added to the checklist');
+    toast.success(t('workflow.formDocumentAdded'));
   };
 
   const handleRemoveDocument = (docId) => {
@@ -279,15 +283,15 @@ export default function ApplicationForm() {
     setDocFiles({});
     setDocErrors({});
     setSuccessMessage('');
-    toast.success('Application form reset');
+    toast.success(t('workflow.formResetSuccess'));
   };
 
   const handleSearchApplicant = () => {
     if (!form.applicant_id_number && !form.first_name) {
-      toast.error('Enter an ID number or First Name to search');
+      toast.error(t('workflow.formSearchError'));
       return;
     }
-    toast.success('Searched applicant records');
+    toast.success(t('workflow.formApplicationLoaded'));
   };
 
   const handleSubmit = async (e) => {
@@ -296,7 +300,7 @@ export default function ApplicationForm() {
     const fullName = form.applicant_name || [form.first_name, form.father_name, form.grandfather_name].filter(Boolean).join(' ');
     
     if (!fullName.trim()) {
-      toast.error('Please enter the applicant\'s first and father name');
+      toast.error(t('workflow.formApplicantNameError'));
       return;
     }
 
@@ -321,7 +325,7 @@ export default function ApplicationForm() {
 
       if (isEditMode) {
         await API.put(`/applications/${id}`, payload);
-        const msg = 'Application updated successfully';
+        const msg = t('workflow.applicationUpdatedSuccess');
         setSuccessMessage(`• ${msg}`);
         toast.success(`✅ ${msg}`);
         setTimeout(() => navigate('/applications'), 1500);
@@ -353,20 +357,22 @@ export default function ApplicationForm() {
           }
 
           if (filingErrors.length > 0) {
-            toast.error(`⚠️ Application created but documents could not be filed: ${filingErrors.join(', ')}`);
+            toast.error(t('workflow.documentFilingFailed', { documents: filingErrors.join(', ') }));
           } else {
-            toast.success(`✅ All ${requiredDocsList.length} document(s) were filed successfully`);
+            toast.success(t('workflow.documentFilingSuccess', { count: requiredDocsList.length }));
           }
         }
 
-        const msg = `Application created successfully (No: ${data.applicationNumber || data.application_number || 'New'})`;
+        const msg = t('workflow.applicationCreatedSuccess', {
+          number: data.applicationNumber || data.application_number || 'New'
+        });
         setSuccessMessage(`• ${msg}`);
         toast.success(`✅ ${msg}`);
         setTimeout(() => navigate(newAppId ? `/applications/${newAppId}` : '/applications'), 1800);
       }
     } catch (err) {
       console.error('Submit error:', err);
-      const errText = err.response?.data?.message || err.message || 'Application submission failed';
+      const errText = err.response?.data?.message || err.message || t('workflow.applicationSubmitFailed');
       toast.error(`❌ ${errText}`);
     } finally {
       setLoading(false);
@@ -378,7 +384,7 @@ export default function ApplicationForm() {
     return (
       <div className="p-12 text-center text-slate-500 font-medium">
         <div className="spinner mb-3"></div>
-        Loading application details for update...
+        {t('workflow.loadingApplicationForUpdate')}
       </div>
     );
   }
@@ -390,7 +396,7 @@ export default function ApplicationForm() {
         <div className="flex items-center gap-2">
           <FileText className="w-5 h-5 text-blue-900" />
           <h2 className="text-base font-bold text-slate-900">
-            {isEditMode ? 'Update Application' : 'New Application'}
+            {isEditMode ? t('workflow.updateApplication') : t('workflow.newApplication')}
           </h2>
         </div>
 
@@ -401,27 +407,27 @@ export default function ApplicationForm() {
             onClick={handleSubmit}
             disabled={loading}
             className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded flex items-center gap-1.5 shadow-sm transition"
-            title="Allows keeping filled info"
+            title={t('workflow.formPreviousData')}
           >
-            <Save className="w-3.5 h-3.5" /> Save
+            <Save className="w-3.5 h-3.5" /> {t('workflow.save')}
           </button>
 
           <button
             type="button"
             onClick={handleReset}
             className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded flex items-center gap-1.5 shadow-sm transition"
-            title="Allows resetting application page"
+            title={t('workflow.formResetTitle')}
           >
-            <RotateCcw className="w-3.5 h-3.5" /> Reset
+            <RotateCcw className="w-3.5 h-3.5" /> {t('workflow.formReset')}
           </button>
 
           <button
             type="button"
             onClick={handleSearchApplicant}
             className="px-3.5 py-1.5 bg-sky-700 hover:bg-sky-800 text-white font-bold rounded flex items-center gap-1.5 shadow-sm transition"
-            title="Allows searching info by name and ID"
+            title={t('workflow.formSearchTitle')}
           >
-            <Search className="w-3.5 h-3.5" /> Search
+            <Search className="w-3.5 h-3.5" /> {t('workflow.search')}
           </button>
 
           <button
@@ -429,7 +435,7 @@ export default function ApplicationForm() {
             onClick={() => navigate('/applications')}
             className="px-3.5 py-1.5 bg-slate-600 hover:bg-slate-700 text-white font-bold rounded flex items-center gap-1.5 shadow-sm transition"
           >
-            <X className="w-3.5 h-3.5" /> Close
+            <X className="w-3.5 h-3.5" /> {t('workflow.close')}
           </button>
         </div>
       </div>
@@ -440,28 +446,30 @@ export default function ApplicationForm() {
         {/* LEFT COLUMN: Basic Information */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
           <h3 className="text-sm font-bold text-slate-800 pb-2 border-b border-slate-200 flex items-center gap-2">
-            <FileText className="w-4 h-4 text-blue-700" /> Basic Information
+            <FileText className="w-4 h-4 text-blue-700" /> {t('workflow.basicInformation')}
           </h3>
 
           <div className="space-y-3 text-xs">
             {/* Applicants Type */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Applicants Type:*</label>
+              <label className="block font-semibold text-slate-700 mb-1">{t('workflow.formApplicantsType')}</label>
               <select
                 name="applicant_type"
                 value={form.applicant_type}
                 onChange={handleChange}
                 className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
               >
-                {APPLICANT_TYPES.map(t => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
+                {APPLICANT_TYPES.map(applicantType => (
+                  <option key={applicantType.value} value={applicantType.value}>
+                    {t(`workflow.applicantTypeOptions.${applicantType.value}`)}
+                  </option>
                 ))}
               </select>
             </div>
 
             {/* Application Type */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Application Type:*</label>
+              <label className="block font-semibold text-slate-700 mb-1">{t('workflow.formApplicationType')}</label>
               <select
                 name="application_type"
                 value={form.application_type}
@@ -469,13 +477,13 @@ export default function ApplicationForm() {
                 className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
               >
                 {APP_TYPES.map(type => (
-                  <option key={type} value={type}>{type.replace(/_/g, ' ')}</option>
+                  <option key={type} value={type}>{t(`workflow.applicationTypes.${type}`)}</option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Required Document Type:*</label>
+              <label className="block font-semibold text-slate-700 mb-1">{t('workflow.requiredDocumentType')}</label>
               <div className="flex gap-2">
                 <select
                   value={selectedDocInput}
@@ -483,7 +491,7 @@ export default function ApplicationForm() {
                   className="flex-1 p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
                 >
                   {DOCUMENT_TYPES.map(d => (
-                    <option key={d} value={d}>{d}</option>
+                    <option key={d} value={d}>{t(`workflow.documentTypes.${d}`)}</option>
                   ))}
                 </select>
                 <button
@@ -491,14 +499,14 @@ export default function ApplicationForm() {
                   onClick={handleAddDocument}
                   className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded flex items-center gap-1 shadow-sm"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Add
+                  <Plus className="w-3.5 h-3.5" /> {t('workflow.add')}
                 </button>
               </div>
             </div>
 
             {/* Parcels Code / Select & Add */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Cadastral Parcel:*</label>
+              <label className="block font-semibold text-slate-700 mb-1">{t('workflow.cadastralParcel')}</label>
               {parcels.length > 0 && (
                 <div className="mb-2">
                   <select
@@ -506,7 +514,7 @@ export default function ApplicationForm() {
                     onChange={handleSelectExistingParcel}
                     className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600 font-medium"
                   >
-                    <option value="">-- Select from Registered Parcels (or type code below) --</option>
+                    <option value="">{t('workflow.registeredParcelsOption')}</option>
                     {parcels.map(p => (
                       <option key={p.id} value={p.id}>
                         {p.parcelCode} ({p.areaSqm || '250'} m² - {p.landUse || 'Residential'} - {p.city || 'Kombolcha'})
@@ -518,7 +526,7 @@ export default function ApplicationForm() {
               <div className="flex gap-2">
                 <input
                   type="text"
-                  placeholder="Or enter custom parcel code (e.g. SN001010109110)..."
+                  placeholder={t('workflow.customParcelPlaceholder')}
                   value={selectedParcelInput || form.parcel_code}
                   onChange={e => {
                     setSelectedParcelInput(e.target.value);
@@ -531,27 +539,27 @@ export default function ApplicationForm() {
                   onClick={handleAddParcel}
                   className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded flex items-center gap-1 shadow-sm"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Add
+                  <Plus className="w-3.5 h-3.5" /> {t('workflow.add')}
                 </button>
               </div>
             </div>
 
             {/* Selected Parcels Table */}
             <div className="pt-2">
-              <span className="font-semibold text-slate-700 text-xs block mb-1.5">Selected Parcels</span>
+              <span className="font-semibold text-slate-700 text-xs block mb-1.5">{t('workflow.selectedParcels')}</span>
               <div className="border border-slate-200 rounded overflow-hidden">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-100 border-b border-slate-200 text-slate-700">
-                      <th className="p-2 w-12">No</th>
-                      <th className="p-2">Parcel ID</th>
-                      <th className="p-2 text-right w-16">Action</th>
+                      <th className="p-2 w-12">{t('workflow.no')}</th>
+                      <th className="p-2">{t('workflow.parcelIdHeading')}</th>
+                      <th className="p-2 text-right w-16">{t('workflow.action')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {selectedParcelsList.length === 0 ? (
                       <tr>
-                        <td colSpan="3" className="p-3 text-center text-slate-400">No parcels selected (will be auto-generated if left empty).</td>
+                        <td colSpan="3" className="p-3 text-center text-slate-400">{t('workflow.noParcelSelected')}</td>
                       </tr>
                     ) : (
                       selectedParcelsList.map((p, idx) => (
@@ -563,7 +571,7 @@ export default function ApplicationForm() {
                               type="button"
                               onClick={() => handleRemoveParcel(p.id)}
                               className="p-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded border border-rose-200"
-                              title="Remove Parcel"
+                              title={t('workflow.formRemoveParcel')}
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
@@ -579,34 +587,34 @@ export default function ApplicationForm() {
             {/* Required Documents Table */}
             <div className="pt-2" id="required-docs-section">
               <span className="font-semibold text-slate-700 text-xs block mb-1.5">
-                Required Documents
+                {t('workflow.formRequiredDocuments')}
               </span>
               <div className="border border-slate-200 rounded overflow-hidden">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-100 border-b border-slate-200 text-slate-700">
-                      <th className="p-2 w-8">No</th>
-                      <th className="p-2">Document Type</th>
-                      <th className="p-2 text-right w-16">Action</th>
+                      <th className="p-2 w-8">{t('workflow.no')}</th>
+                      <th className="p-2">{t('workflow.documentType')}</th>
+                      <th className="p-2 text-right w-16">{t('workflow.action')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {requiredDocsList.length === 0 ? (
                       <tr>
-                        <td colSpan="3" className="p-3 text-center text-slate-400">No documents attached.</td>
+                        <td colSpan="3" className="p-3 text-center text-slate-400">{t('workflow.noDocumentsAttached')}</td>
                       </tr>
                     ) : (
                       requiredDocsList.map((d, idx) => {
                         return (
                           <tr key={d.id} className="border-b border-slate-100 hover:bg-slate-50">
                             <td className="p-2 text-slate-600">{idx + 1}</td>
-                            <td className="p-2 font-medium text-slate-800">{d.docType}</td>
+                            <td className="p-2 font-medium text-slate-800">{t(`workflow.documentTypes.${d.docType}`)}</td>
                             <td className="p-2 text-right">
                               <button
                                 type="button"
                                 onClick={() => handleRemoveDocument(d.id)}
                                 className="p-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded border border-rose-200"
-                                title="Remove Document"
+                                title={t('workflow.formRemoveDocument')}
                               >
                                 <Trash2 className="w-3 h-3" />
                               </button>
@@ -635,19 +643,19 @@ export default function ApplicationForm() {
         {/* RIGHT COLUMN: Applicant Details */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
           <h3 className="text-sm font-bold text-slate-800 pb-2 border-b border-slate-200 flex items-center gap-2">
-            <User className="w-4 h-4 text-blue-700" /> Applicant Details
+            <User className="w-4 h-4 text-blue-700" /> {t('workflow.formApplicantDetails')}
           </h3>
 
           <div className="space-y-3 text-xs">
             {/* First Name */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">First Name:*</label>
+              <label className="block font-semibold text-slate-700 mb-1">{t('workflow.firstName')}</label>
               <input
                 type="text"
                 name="first_name"
                 value={form.first_name}
                 onChange={handleChange}
-                placeholder="e.g. Alemayehu"
+                placeholder={t('workflow.formFirstNameExample')}
                 className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
                 required
               />
@@ -655,13 +663,13 @@ export default function ApplicationForm() {
 
             {/* Father Name */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Father Name:*</label>
+              <label className="block font-semibold text-slate-700 mb-1">{t('workflow.fatherName')}</label>
               <input
                 type="text"
                 name="father_name"
                 value={form.father_name}
                 onChange={handleChange}
-                placeholder="e.g. Kebede"
+                placeholder={t('workflow.formFatherNameExample')}
                 className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
                 required
               />
@@ -669,26 +677,26 @@ export default function ApplicationForm() {
 
             {/* Grand Father Name */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Grand Father Name:*</label>
+              <label className="block font-semibold text-slate-700 mb-1">{t('workflow.grandfatherName')}</label>
               <input
                 type="text"
                 name="grandfather_name"
                 value={form.grandfather_name}
                 onChange={handleChange}
-                placeholder="e.g. Alemu"
+                placeholder={t('workflow.formGrandfatherNameExample')}
                 className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
               />
             </div>
 
             {/* Mother Name */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Mother Name:*</label>
+              <label className="block font-semibold text-slate-700 mb-1">{t('workflow.motherName')}</label>
               <input
                 type="text"
                 name="mother_name"
                 value={form.mother_name}
                 onChange={handleChange}
-                placeholder="e.g. Alemitu Ayele"
+                placeholder={t('workflow.formMotherNameExample')}
                 className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
               />
             </div>
@@ -696,21 +704,21 @@ export default function ApplicationForm() {
             {/* Gender & Birth Date (2-column layout) */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Gender:*</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t('workflow.gender')}</label>
                 <select
                   name="gender"
                   value={form.gender}
                   onChange={handleChange}
                   className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
                 >
-                  {GENDERS.map(g => (
-                    <option key={g} value={g}>{g}</option>
+                  {GENDERS.map(gender => (
+                    <option key={gender} value={gender}>{t(`workflow.genders.${gender}`)}</option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Birth Date:*</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t('workflow.birthDate')}</label>
                 <input
                   type="date"
                   name="birth_date"
@@ -724,27 +732,27 @@ export default function ApplicationForm() {
             {/* Birth Place & Marital Status */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Birth Place:*</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t('workflow.birthPlace')}</label>
                 <input
                   type="text"
                   name="birth_place"
                   value={form.birth_place}
                   onChange={handleChange}
-                  placeholder="e.g. DM"
+                  placeholder={t('workflow.formBirthPlaceExample')}
                   className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Marital Status:*</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t('workflow.maritalStatus')}</label>
                 <select
                   name="marital_status"
                   value={form.marital_status}
                   onChange={handleChange}
                   className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
                 >
-                  {MARITAL_STATUSES.map(s => (
-                    <option key={s} value={s}>{s}</option>
+                  {MARITAL_STATUSES.map(status => (
+                    <option key={status} value={status}>{t(`workflow.maritalStatuses.${status}`)}</option>
                   ))}
                 </select>
               </div>
@@ -753,27 +761,27 @@ export default function ApplicationForm() {
             {/* Personal ID Type & Personal ID */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Personal Id Type:*</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t('workflow.personalIdType')}</label>
                 <select
                   name="applicant_id_type"
                   value={form.applicant_id_type}
                   onChange={handleChange}
                   className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
                 >
-                  {ID_TYPES.map(t => (
-                    <option key={t.value} value={t.value}>{t.label}</option>
+                  {ID_TYPES.map(idType => (
+                    <option key={idType.value} value={idType.value}>{t(`workflow.documentTypes.${idType.label}`)}</option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Personal ID:*</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t('workflow.personalId')}</label>
                 <input
                   type="text"
                   name="applicant_id_number"
                   value={form.applicant_id_number}
                   onChange={handleChange}
-                  placeholder="e.g. ass3636"
+                  placeholder={t('workflow.formPersonalIdExample')}
                   className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600 font-mono"
                 />
               </div>
@@ -781,13 +789,13 @@ export default function ApplicationForm() {
 
             {/* Tin Number */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Tin Number:</label>
+              <label className="block font-semibold text-slate-700 mb-1">{t('workflow.tinNumber')}</label>
               <input
                 type="text"
                 name="tin_number"
                 value={form.tin_number}
                 onChange={handleChange}
-                placeholder="Optional Taxpayer Identification Number"
+                placeholder={t('workflow.formTaxIdOptional')}
                 className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600 font-mono"
               />
             </div>
@@ -795,26 +803,26 @@ export default function ApplicationForm() {
             {/* Phone Number & Email Address */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Phone Number:*</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t('workflow.phoneNumber')}</label>
                 <input
                   type="tel"
                   name="applicant_phone"
                   value={form.applicant_phone}
                   onChange={handleChange}
-                  placeholder="e.g. +251 91 123 4567"
+                  placeholder={t('workflow.formPhoneExample')}
                   className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
                   required
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Email Address:</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t('workflow.emailAddress')}</label>
                 <input
                   type="email"
                   name="applicant_email"
                   value={form.applicant_email}
                   onChange={handleChange}
-                  placeholder="e.g. applicant@gmail.com"
+                  placeholder={t('workflow.formEmailExample')}
                   className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
                 />
               </div>
@@ -822,13 +830,13 @@ export default function ApplicationForm() {
 
             {/* Address */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Full Address / Location:*</label>
+              <label className="block font-semibold text-slate-700 mb-1">{t('workflow.fullAddress')}</label>
               <input
                 type="text"
                 name="applicant_address"
                 value={form.applicant_address}
                 onChange={handleChange}
-                placeholder="e.g. Kombolcha City, Sub-City, Woreda, House No."
+                placeholder={t('workflow.formAddressExample')}
                 className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
                 required
               />
@@ -836,13 +844,13 @@ export default function ApplicationForm() {
 
             {/* Description / Purpose */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Application Purpose / Description:</label>
+              <label className="block font-semibold text-slate-700 mb-1">{t('workflow.applicationPurpose')}</label>
               <textarea
                 name="description"
                 value={form.description}
                 onChange={handleChange}
                 rows={2}
-                placeholder="Brief description or purpose of this registration intake..."
+                placeholder={t('workflow.formPurposePlaceholder')}
                 className="w-full p-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:border-blue-600"
               />
             </div>

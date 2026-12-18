@@ -59,14 +59,6 @@ exports.getAnnouncements = async (req, res, next) => {
 exports.getServices = async (req, res, next) => {
   try {
     const result = await db.query('SELECT * FROM services ORDER BY service_name');
-    if (result.rows.length === 0) {
-      return res.json([
-        { id: 'srv-1', service_name: 'First Registration of Real Property', fee_amount: 500, processing_days: 5, category: 'REGISTRATION' },
-        { id: 'srv-2', service_name: 'Title Deed Extract / Duplicate Issuance', fee_amount: 250, processing_days: 2, category: 'TITLE' },
-        { id: 'srv-3', service_name: 'Mortgage / Encumbrance Registration', fee_amount: 300, processing_days: 3, category: 'ENCUMBRANCE' },
-        { id: 'srv-4', service_name: 'Cadastral Parcel Split & Merge Survey', fee_amount: 800, processing_days: 10, category: 'CADASTRE' }
-      ]);
-    }
     res.json(result.rows);
   } catch (err) { next(err); }
 };
@@ -413,11 +405,14 @@ exports.downloadPublicDocument = async (req, res, next) => {
 exports.checkApplicationStatus = async (req, res, next) => {
   try {
     const { applicationId } = req.query;
-    if (!applicationId || !applicationId.trim()) {
+    const cleanAppId = typeof applicationId === 'string' ? applicationId.trim() : '';
+    if (!cleanAppId) {
       return res.status(400).json({ message: 'Application number is required' });
     }
+    if (cleanAppId.length > 50) {
+      return res.status(400).json({ message: 'Application number must not exceed 50 characters' });
+    }
 
-    const cleanAppId = applicationId.trim();
     const result = await db.query(`
       SELECT 
         a.id,

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import API from '../../api/client';
 import toast from 'react-hot-toast';
 import { Settings, Plus, CheckCircle, Filter, Edit2, Trash2 } from 'lucide-react';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { getAdminTranslation } from '../../i18n/translations.admin';
 
 const initialForm = {
   application_type: 'FIRST_REGISTRATION',
@@ -11,6 +13,21 @@ const initialForm = {
 };
 
 export default function RequiredDocuments() {
+  const { language, t: sharedT } = useLanguage();
+  const t = (key) => getAdminTranslation(language, key) || sharedT(key);
+  const applicationTypeLabel = (value) => {
+    const keys = {
+      FIRST_REGISTRATION: 'firstRegistration',
+      SUBSEQUENT_REGISTRATION: 'subsequentRegistration',
+      PARCEL_RESIZE: 'parcelResize',
+      TRANSFER_OF_RIGHT: 'transferRight',
+    };
+    return keys[value] ? t(`admin.requiredDocuments.${keys[value]}`) : value?.replace(/_/g, ' ');
+  };
+  const categoryLabel = (value) => {
+    const keys = { APPLICANT: 'applicantDocument', PARCEL: 'parcelDocument', RRR: 'rrrDocument' };
+    return keys[value] ? t(`admin.requiredDocuments.${keys[value]}`) : value;
+  };
   const [docs, setDocs] = useState([]);
   const [appType, setAppType] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -64,30 +81,30 @@ export default function RequiredDocuments() {
       setSubmitting(true);
       if (editingId) {
         await API.put(`/lookups/required-documents/${editingId}`, form);
-        toast.success('Required document configuration updated');
+        toast.success(t('admin.requiredDocuments.updated'));
       } else {
         await API.post('/lookups/required-documents', form);
-        toast.success('Required document configuration saved');
+        toast.success(t('admin.requiredDocuments.saved'));
       }
       closeModal();
       fetchDocs();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to save required document configuration');
+      toast.error(err.response?.data?.message || t('admin.requiredDocuments.saveFailed'));
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleDelete = async (doc) => {
-    const label = doc.document_type || doc.documentType || 'this required document';
-    if (!window.confirm(`Are you sure you want to delete "${label}"?`)) return;
+    const label = doc.document_type || doc.documentType || t('admin.requiredDocuments.thisDocument');
+    if (!window.confirm(`${t('admin.requiredDocuments.confirmDelete')} "${label}"?`)) return;
 
     try {
       await API.delete(`/lookups/required-documents/${doc.id}`);
-      toast.success('Required document deleted');
+      toast.success(t('admin.requiredDocuments.deleted'));
       setDocs(prev => prev.filter(item => item.id !== doc.id));
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to delete required document');
+      toast.error(err.response?.data?.message || t('admin.requiredDocuments.deleteFailed'));
     }
   };
 
@@ -97,12 +114,12 @@ export default function RequiredDocuments() {
       <div className="flex justify-between items-center bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
         <div>
           <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Settings className="w-6 h-6 text-blue-600" /> Required Documents Configuration
+            <Settings className="w-6 h-6 text-blue-600" /> {t('admin.requiredDocuments.title')}
           </h2>
-          <p className="text-xs text-slate-500 font-medium">Configure mandatory and optional supporting documents per application type</p>
+          <p className="text-xs text-slate-500 font-medium">{t('admin.requiredDocuments.description')}</p>
         </div>
         <button onClick={openAddModal} className="px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white font-medium text-xs rounded-lg flex items-center gap-2 shadow">
-          <Plus className="w-4 h-4" /> Add Required Document
+          <Plus className="w-4 h-4" /> {t('admin.requiredDocuments.add')}
         </button>
       </div>
 
@@ -110,13 +127,13 @@ export default function RequiredDocuments() {
       <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
         {/* Filter bar */}
         <div className="flex items-center gap-3 pb-3 border-b border-slate-100 text-xs">
-          <span className="font-semibold text-slate-600 flex items-center gap-1"><Filter className="w-4 h-4"/> Application Type Filter:</span>
+          <span className="font-semibold text-slate-600 flex items-center gap-1"><Filter className="w-4 h-4"/> {t('admin.requiredDocuments.filter')}</span>
           <select value={appType} onChange={e => setAppType(e.target.value)} className="p-2 border border-slate-300 rounded bg-slate-50 min-w-[240px]">
-            <option value="">All Application Types</option>
-            <option value="FIRST_REGISTRATION">First Registration</option>
-            <option value="SUBSEQUENT_REGISTRATION">Subsequent Registration</option>
-            <option value="PARCEL_RESIZE">Parcel Resize</option>
-            <option value="TRANSFER_OF_RIGHT">Transfer of Property Right</option>
+            <option value="">{t('admin.requiredDocuments.allTypes')}</option>
+            <option value="FIRST_REGISTRATION">{t('admin.requiredDocuments.firstRegistration')}</option>
+            <option value="SUBSEQUENT_REGISTRATION">{t('admin.requiredDocuments.subsequentRegistration')}</option>
+            <option value="PARCEL_RESIZE">{t('admin.requiredDocuments.parcelResize')}</option>
+            <option value="TRANSFER_OF_RIGHT">{t('admin.requiredDocuments.transferRight')}</option>
           </select>
         </div>
 
@@ -125,31 +142,31 @@ export default function RequiredDocuments() {
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                <th className="p-3">Application Type</th>
-                <th className="p-3">Document Type</th>
-                <th className="p-3">Category</th>
-                <th className="p-3">Mandatory</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="p-3">{t('admin.requiredDocuments.applicationType')}</th>
+                <th className="p-3">{t('admin.requiredDocuments.documentType')}</th>
+                <th className="p-3">{t('admin.requiredDocuments.category')}</th>
+                <th className="p-3">{t('admin.requiredDocuments.mandatory')}</th>
+                <th className="p-3 text-right">{t('admin.requiredDocuments.actions')}</th>
               </tr>
             </thead>
             <tbody>
               {docs.length === 0 ? (
                 <tr>
                   <td colSpan="5" className="p-6 text-center text-slate-400">
-                    No required document rules configured.
+                    {t('admin.requiredDocuments.noRules')}
                   </td>
                 </tr>
               ) : (
                 docs.map(d => (
                   <tr key={d.id} className="border-b border-slate-100 hover:bg-slate-50">
-                    <td className="p-3 font-bold text-blue-900">{(d.application_type || d.applicationType)?.replace(/_/g, ' ')}</td>
+                    <td className="p-3 font-bold text-blue-900">{applicationTypeLabel(d.application_type || d.applicationType)}</td>
                     <td className="p-3 font-medium text-slate-800">{d.document_type || d.documentType}</td>
-                    <td className="p-3"><span className="px-2 py-0.5 bg-slate-100 border border-slate-300 rounded font-semibold text-slate-700">{d.document_category || d.documentCategory}</span></td>
+                    <td className="p-3"><span className="px-2 py-0.5 bg-slate-100 border border-slate-300 rounded font-semibold text-slate-700">{categoryLabel(d.document_category || d.documentCategory)}</span></td>
                     <td className="p-3">
                       {d.is_mandatory || d.isMandatory ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold"><CheckCircle className="w-3.5 h-3.5"/> Mandatory</span>
+                        <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold"><CheckCircle className="w-3.5 h-3.5"/> {t('admin.requiredDocuments.mandatoryStatus')}</span>
                       ) : (
-                        <span className="text-slate-400">Optional</span>
+                        <span className="text-slate-400">{t('admin.requiredDocuments.optional')}</span>
                       )}
                     </td>
                     <td className="p-3">
@@ -157,7 +174,8 @@ export default function RequiredDocuments() {
                         <button
                           type="button"
                           onClick={() => openEditModal(d)}
-                          title="Edit Required Document"
+                          title={t('admin.requiredDocuments.edit')}
+                          aria-label={t('admin.requiredDocuments.edit')}
                           className="p-1.5 rounded text-blue-600 hover:bg-blue-50 transition"
                         >
                           <Edit2 className="w-4 h-4" />
@@ -165,7 +183,8 @@ export default function RequiredDocuments() {
                         <button
                           type="button"
                           onClick={() => handleDelete(d)}
-                          title="Delete Required Document"
+                          title={t('admin.requiredDocuments.delete')}
+                          aria-label={t('admin.requiredDocuments.delete')}
                           className="p-1.5 rounded text-red-600 hover:bg-red-50 transition"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -186,44 +205,44 @@ export default function RequiredDocuments() {
           <div className="bg-white rounded-xl max-w-md w-full p-6 text-slate-900 shadow-2xl space-y-4">
             <div className="flex justify-between items-center border-b border-slate-200 pb-3">
               <h3 className="font-bold text-base text-slate-900">
-                {editingId ? 'Edit Required Document Rule' : 'Add Required Document Rule'}
+                {editingId ? t('admin.requiredDocuments.editTitle') : t('admin.requiredDocuments.addTitle')}
               </h3>
-              <button onClick={closeModal} className="text-slate-400 hover:text-slate-600 text-lg">×</button>
+              <button onClick={closeModal} className="text-slate-400 hover:text-slate-600 text-lg" title={t('admin.requiredDocuments.cancel')} aria-label={t('admin.requiredDocuments.cancel')}>×</button>
             </div>
             <form onSubmit={handleSubmit} className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Application Type *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t('admin.requiredDocuments.applicationRequired')}</label>
                 <select value={form.application_type} onChange={e => setForm({...form, application_type: e.target.value})} className="w-full p-2 border border-slate-300 rounded" required>
-                  <option value="FIRST_REGISTRATION">First Registration</option>
-                  <option value="SUBSEQUENT_REGISTRATION">Subsequent Registration</option>
-                  <option value="PARCEL_RESIZE">Parcel Resize</option>
-                  <option value="TRANSFER_OF_RIGHT">Transfer of Property Right</option>
+                  <option value="FIRST_REGISTRATION">{t('admin.requiredDocuments.firstRegistration')}</option>
+                  <option value="SUBSEQUENT_REGISTRATION">{t('admin.requiredDocuments.subsequentRegistration')}</option>
+                  <option value="PARCEL_RESIZE">{t('admin.requiredDocuments.parcelResize')}</option>
+                  <option value="TRANSFER_OF_RIGHT">{t('admin.requiredDocuments.transferRight')}</option>
                 </select>
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Document Type Name *</label>
-                <input className="w-full p-2 border border-slate-300 rounded" value={form.document_type} onChange={e => setForm({...form, document_type: e.target.value})} placeholder="e.g. Sale Contract Agreement" required />
+                <label className="block font-semibold text-slate-700 mb-1">{t('admin.requiredDocuments.documentNameRequired')}</label>
+                <input className="w-full p-2 border border-slate-300 rounded" value={form.document_type} onChange={e => setForm({...form, document_type: e.target.value})} placeholder={t('admin.requiredDocuments.documentPlaceholder')} required />
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Document Category *</label>
+                <label className="block font-semibold text-slate-700 mb-1">{t('admin.requiredDocuments.categoryRequired')}</label>
                 <select value={form.document_category} onChange={e => setForm({...form, document_category: e.target.value})} className="w-full p-2 border border-slate-300 rounded">
-                  <option value="APPLICANT">Applicant Document</option>
-                  <option value="PARCEL">Parcel Document</option>
-                  <option value="RRR">RRR Document</option>
+                  <option value="APPLICANT">{t('admin.requiredDocuments.applicantDocument')}</option>
+                  <option value="PARCEL">{t('admin.requiredDocuments.parcelDocument')}</option>
+                  <option value="RRR">{t('admin.requiredDocuments.rrrDocument')}</option>
                 </select>
               </div>
 
               <div className="flex items-center gap-2 pt-1">
                 <input type="checkbox" id="mand" checked={form.is_mandatory} onChange={e => setForm({...form, is_mandatory: e.target.checked})} className="rounded text-blue-600" />
-                <label htmlFor="mand" className="font-semibold text-slate-700">Is Mandatory Document</label>
+                <label htmlFor="mand" className="font-semibold text-slate-700">{t('admin.requiredDocuments.isMandatory')}</label>
               </div>
 
               <div className="pt-3 flex justify-end gap-2">
-                <button type="button" onClick={closeModal} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-medium">Cancel</button>
+                <button type="button" onClick={closeModal} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-medium">{t('admin.requiredDocuments.cancel')}</button>
                 <button type="submit" disabled={submitting} className="px-4 py-2 bg-blue-900 hover:bg-blue-800 disabled:opacity-60 text-white rounded font-medium">
-                  {editingId ? 'Update Requirement' : 'Save Requirement'}
+                  {editingId ? t('admin.requiredDocuments.update') : t('admin.requiredDocuments.save')}
                 </button>
               </div>
             </form>

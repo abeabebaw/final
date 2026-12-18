@@ -4,6 +4,8 @@ import 'leaflet/dist/leaflet.css';
 import API from '../../api/client';
 import StatusBadge from '../../components/StatusBadge';
 import toast from 'react-hot-toast';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { createWorkflowTranslator } from '../../i18n/translations.workflow';
 
 const REGISTRY_REGION = 'Amhara';
 const REGISTRY_CITY = 'Kombolcha';
@@ -68,6 +70,8 @@ function FitParcelBounds({ positions }) {
 }
 
 export default function ROPanel() {
+  const { language, t: sharedT } = useLanguage();
+  const t = useCallback(createWorkflowTranslator(language, sharedT), [language, sharedT]);
   // ─── Transaction List State ─────────────────────────────────────────────
   const [txns, setTxns] = useState([]);
   const [statusFilter, setStatusFilter] = useState('ALL STATUS');
@@ -139,11 +143,11 @@ export default function ROPanel() {
       setTxns(list);
     } catch (err) {
       console.error('Fetch transactions error:', err);
-      toast.error('Failed to load transactions');
+      toast.error(t('workflow.failedLoadTransactions'));
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, searchQuery]);
+  }, [statusFilter, searchQuery, t]);
 
   useEffect(() => { fetchTxns(); }, [fetchTxns]);
 
@@ -167,13 +171,13 @@ export default function ROPanel() {
 
   // ─── Initiate ───────────────────────────────────────────────────────────
   const handleInitiate = async (id) => {
-    if (!window.confirm('Are you sure you want to initiate this transaction?')) return;
+    if (!window.confirm(t('workflow.transactionInitConfirm'))) return;
     try {
       await API.post(`/transactions/${id}/initiate`);
-      toast.success('✅ Transaction initiated successfully');
+      toast.success(`✅ ${t('workflow.transactionInitiated')}`);
       fetchTxns();
     } catch (e) {
-      toast.error(e.response?.data?.message || 'Failed to initiate transaction');
+      toast.error(e.response?.data?.message || t('workflow.failedInitiateTransaction'));
     }
   };
 
@@ -202,14 +206,14 @@ export default function ROPanel() {
 
       setSelected(withParentParcel(data));
       setActiveTab('holder');
-      toast.success('Transaction loaded — registration page ready');
+      toast.success(t('workflow.transactionReady'));
     } catch (e) {
       try {
         const { data } = await API.get(`/transactions/${id}`);
         setSelected(withParentParcel(data));
         setActiveTab('holder');
       } catch (e2) {
-        toast.error(e.response?.data?.message || 'Failed to load transaction');
+        toast.error(e.response?.data?.message || t('workflow.failedLoadTransaction'));
       }
     }
   };
@@ -222,7 +226,7 @@ export default function ROPanel() {
         setActiveTab('holder');
       } catch (err) {
         console.error('Load original parcel error:', err);
-        toast.error(err.response?.data?.message || 'Could not load the original parcel');
+        toast.error(err.response?.data?.message || t('workflow.originalParcelLoadError'));
       }
       return;
     }
@@ -257,14 +261,14 @@ export default function ROPanel() {
       setShowPartyModal(true);
     } catch (err) {
       console.error('Load split parcel error:', err);
-      toast.error(err.response?.data?.message || 'Could not load split parcel');
+      toast.error(err.response?.data?.message || t('workflow.splitParcelLoadError'));
     }
   };
 
   // ─── Finish (submit for approval) ──────────────────────────────────────
   const handleFinish = async () => {
     if (!selected) return;
-    if (!window.confirm('Are you sure you want to finish this task and submit for approval?')) return;
+    if (!window.confirm(t('workflow.finishAndSubmitConfirm'))) return;
     try {
       if (selected.split_parcels?.length) {
         const parcelDetails = await Promise.all(
@@ -274,20 +278,20 @@ export default function ROPanel() {
           !parcel.rights?.some(right => right.status === 'ACTIVE')
         );
         if (parcelWithoutRights) {
-          toast.error(`Register at least one active Right for parcel ${parcelWithoutRights.parcel_code} before finishing`);
+          toast.error(t('workflow.noActiveRightParcel', { parcelCode: parcelWithoutRights.parcel_code }));
           return;
         }
       } else if (!selected.rights || selected.rights.length === 0) {
-        toast.error('⚠️ Please register at least one Right (RRR) before finishing');
+        toast.error(`⚠️ ${t('workflow.activeRightRequired')}`);
         return;
       }
       await API.post(`/transactions/${selected.id}/finish`);
-      toast.success('✅ Transaction submitted for approval (READY_FOR_APPROVAL)');
+      toast.success(`✅ ${t('workflow.transactionSubmitSuccess')}`);
       setSelected(null);
       fetchTxns();
     } catch (e) {
       console.error('Finish transaction error:', e);
-      toast.error(e.response?.data?.message || 'Failed to finish transaction');
+      toast.error(e.response?.data?.message || t('workflow.failedFinishTransaction'));
     }
   };
 
@@ -341,7 +345,7 @@ export default function ROPanel() {
       }
     } catch (e) {
       console.error('Refresh transaction error:', e);
-      toast.error(e.response?.data?.message || e.message || 'Could not refresh transaction');
+      toast.error(e.response?.data?.message || e.message || t('workflow.transactionRefreshError'));
     }
   };
 
@@ -349,7 +353,7 @@ export default function ROPanel() {
   const handleRegisterDetectedHolder = async () => {
     const holder = selected?._autoHolder;
     if (!selected?.parcel_id || !holder?.first_name || !holder?.father_name) {
-      toast.error('Applicant details are incomplete. Use Add Holder to enter the missing information.');
+      toast.error(t('workflow.applicantIncomplete'));
       return;
     }
 
@@ -372,10 +376,10 @@ export default function ROPanel() {
         parties: [...(current.parties || []), party],
         _autoHolder: null
       } : current);
-      toast.success('Applicant registered as a parcel holder');
+      toast.success(t('workflow.holderRegistered'));
     } catch (err) {
       console.error('Register detected holder error:', err);
-      toast.error(err.response?.data?.message || 'Failed to register the detected holder');
+      toast.error(err.response?.data?.message || t('workflow.failedRegisterHolder'));
     } finally {
       setRegisteringDetectedHolder(false);
     }
@@ -383,96 +387,96 @@ export default function ROPanel() {
 
   const handleDeleteParty = async (partyId) => {
     if (isFinished) {
-      toast.error('Cannot delete: this task is already finished');
+      toast.error(t('workflow.taskAlreadyFinished'));
       return;
     }
-    if (!window.confirm('Are you sure you want to delete this holder?')) return;
+    if (!window.confirm(t('workflow.deleteHolderConfirm'))) return;
     try {
       await API.delete(`/parties/${partyId}`);
-      toast.success('✅ Holder deleted successfully');
+      toast.success(`✅ ${t('workflow.holderDeleted')}`);
       refreshSelected();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to delete holder');
+      toast.error(err.response?.data?.message || t('workflow.failedDeleteHolder'));
     }
   };
 
   // ─── Delete Right ───────────────────────────────────────────────────────
   const handleDeleteRight = async (rightId) => {
     if (isFinished) {
-      toast.error('Cannot delete: this task is already finished');
+      toast.error(t('workflow.taskAlreadyFinished'));
       return;
     }
-    if (!window.confirm('Are you sure you want to delete this registered right?')) return;
+    if (!window.confirm(t('workflow.deleteRightConfirm'))) return;
     try {
       await API.delete(`/rrr/rights/${rightId}`);
-      toast.success('✅ Right deleted successfully');
+      toast.success(`✅ ${t('workflow.rightDeleted')}`);
       refreshSelected();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to delete right');
+      toast.error(err.response?.data?.message || t('workflow.failedDeleteRight'));
     }
   };
 
   // ─── Delete Mortgage ────────────────────────────────────────────────────
   const handleDeleteMortgage = async (mortgageId) => {
     if (isFinished) {
-      toast.error('Cannot delete: this task is already finished');
+      toast.error(t('workflow.taskAlreadyFinished'));
       return;
     }
-    if (!window.confirm('Are you sure you want to delete this mortgage?')) return;
+    if (!window.confirm(t('workflow.deleteMortgageConfirm'))) return;
     try {
       await API.delete(`/mortgages/${mortgageId}`);
-      toast.success('✅ Mortgage deleted successfully');
+      toast.success(`✅ ${t('workflow.mortgageDeleted')}`);
       refreshSelected();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to delete mortgage');
+      toast.error(err.response?.data?.message || t('workflow.failedDeleteMortgage'));
     }
   };
 
   // ─── Delete Court Injunction ────────────────────────────────────────────
   const handleDeleteInjunction = async (injId) => {
     if (isFinished) {
-      toast.error('Cannot delete: this task is already finished');
+      toast.error(t('workflow.taskAlreadyFinished'));
       return;
     }
-    if (!window.confirm('Are you sure you want to delete this court injunction?')) return;
+    if (!window.confirm(t('workflow.deleteInjunctionConfirm'))) return;
     try {
       await API.delete(`/injunctions/${injId}`);
-      toast.success('✅ Court injunction deleted successfully');
+      toast.success(`✅ ${t('workflow.injunctionDeleted')}`);
       refreshSelected();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to delete injunction');
+      toast.error(err.response?.data?.message || t('workflow.failedDeleteInjunction'));
     }
   };
 
   // ─── Delete General Restriction ─────────────────────────────────────────
   const handleDeleteRestriction = async (resId) => {
     if (isFinished) {
-      toast.error('Cannot delete: this task is already finished');
+      toast.error(t('workflow.taskAlreadyFinished'));
       return;
     }
-    if (!window.confirm('Are you sure you want to delete this restriction?')) return;
+    if (!window.confirm(t('workflow.deleteRestrictionConfirm'))) return;
     try {
       await API.delete(`/restrictions/${resId}`);
-      toast.success('✅ General restriction deleted successfully');
+      toast.success(`✅ ${t('workflow.restrictionDeleted')}`);
       refreshSelected();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to delete restriction');
+      toast.error(err.response?.data?.message || t('workflow.failedDeleteRestriction'));
     }
   };
 
   // ─── Delete Document ────────────────────────────────────────────────────
   const handleDeleteDocument = async (docId) => {
     if (isFinished) {
-      toast.error('Cannot delete: this task is already finished');
+      toast.error(t('workflow.taskAlreadyFinished'));
       return;
     }
-    if (!window.confirm('Are you sure you want to delete this document?')) return;
+    if (!window.confirm(t('workflow.deleteDocumentConfirm'))) return;
     try {
       await API.delete(`/documents/${docId}`);
-      toast.success('✅ Document deleted successfully');
+      toast.success(`✅ ${t('workflow.documentDeleted')}`);
       refreshSelected();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to delete document');
+      toast.error(err.response?.data?.message || t('workflow.failedDeleteDocument'));
     }
   };
 
@@ -483,7 +487,7 @@ export default function ROPanel() {
         return (
           <button className="text-blue-600 hover:text-blue-800 font-semibold text-xs hover:underline"
             onClick={() => handleInitiate(txn.id)}>
-            Initiate
+            {t('workflow.initiate')}
           </button>
         );
       case 'INITIATED':
@@ -494,7 +498,7 @@ export default function ROPanel() {
         return (
           <button className="text-emerald-600 hover:text-emerald-800 font-semibold text-xs hover:underline"
             onClick={() => handleLoad(txn.id)}>
-            Load
+            {t('workflow.load')}
           </button>
         );
       default:
@@ -512,9 +516,9 @@ export default function ROPanel() {
         <div className="bg-white rounded-xl shadow-sm border border-slate-200">
           <div className="bg-slate-100 px-5 py-3 border-b border-slate-200 flex items-center justify-between rounded-t-xl">
             <h2 className="font-bold text-sm text-slate-800 flex items-center gap-2">
-              <FileText className="w-4 h-4 text-blue-700" /> Transaction List
+              <FileText className="w-4 h-4 text-blue-700" /> {t('workflow.transactionList')}
             </h2>
-            <button onClick={fetchTxns} className="text-slate-500 hover:text-slate-800" title="Refresh">
+            <button onClick={fetchTxns} className="text-slate-500 hover:text-slate-800" title={t('workflow.refresh')}>
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
@@ -529,14 +533,14 @@ export default function ROPanel() {
                 className="p-2 border border-slate-300 rounded text-xs bg-white min-w-[160px]"
               >
                 {STATUS_OPTIONS.map(s => (
-                  <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
+                  <option key={s} value={s}>{s === 'ALL STATUS' ? t('workflow.allStatus') : t(`workflow.statuses.${s}`)}</option>
                 ))}
               </select>
             </div>
             <div className="flex items-center gap-2 flex-1 max-w-md">
               <input
                 type="text"
-                placeholder="Search by Application id, Parcel id and Transaction id..."
+                placeholder={t('workflow.searchTransactionsPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && fetchTxns()}
@@ -553,30 +557,30 @@ export default function ROPanel() {
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                  <th className="p-3 text-left w-10">No</th>
-                  <th className="p-3 text-left">Parcel ID</th>
-                  <th className="p-3 text-left">Transaction Id</th>
-                  <th className="p-3 text-left">Date</th>
-                  <th className="p-3 text-left">Transaction Type</th>
-                  <th className="p-3 text-left">Created By</th>
-                  <th className="p-3 text-left">Status</th>
-                  <th className="p-3 text-right">Action</th>
+                  <th className="p-3 text-left w-10">{t('workflow.no')}</th>
+                  <th className="p-3 text-left">{t('workflow.parcelId')}</th>
+                  <th className="p-3 text-left">{t('workflow.transactionId')}</th>
+                  <th className="p-3 text-left">{t('workflow.date')}</th>
+                  <th className="p-3 text-left">{t('workflow.transactionTypeHeading')}</th>
+                  <th className="p-3 text-left">{t('workflow.createdBy')}</th>
+                  <th className="p-3 text-left">{t('workflow.statusHeading')}</th>
+                  <th className="p-3 text-right">{t('workflow.actionHeading')}</th>
                 </tr>
               </thead>
               <tbody>
                 {txns.length === 0 ? (
-                  <tr><td colSpan="8" className="p-6 text-center text-slate-400">No transactions found.</td></tr>
+                  <tr><td colSpan="8" className="p-6 text-center text-slate-400">{t('workflow.noTransactionsFound')}</td></tr>
                 ) : (
-                  txns.map((t, idx) => (
-                    <tr key={t.id} className="border-b border-slate-100 hover:bg-blue-50/30">
+                  txns.map((transaction, idx) => (
+                    <tr key={transaction.id} className="border-b border-slate-100 hover:bg-blue-50/30">
                       <td className="p-3 text-slate-500">{idx + 1}</td>
-                      <td className="p-3 font-mono text-slate-700">{t.parcel_code || '—'}</td>
-                      <td className="p-3 font-mono font-medium text-slate-800">{t.transaction_number}</td>
-                      <td className="p-3 text-slate-600">{t.created_at ? new Date(t.created_at).toLocaleDateString() : '—'}</td>
-                      <td className="p-3 text-slate-700">{(t.transaction_type || '').replace(/_/g, ' ')}</td>
-                      <td className="p-3 text-slate-600">{t.creator_name || t.created_by || '—'}</td>
-                      <td className="p-3"><StatusBadge status={t.status} /></td>
-                      <td className="p-3 text-right">{getActionButton(t)}</td>
+                      <td className="p-3 font-mono text-slate-700">{transaction.parcel_code || '—'}</td>
+                      <td className="p-3 font-mono font-medium text-slate-800">{transaction.transaction_number}</td>
+                      <td className="p-3 text-slate-600">{transaction.created_at ? new Date(transaction.created_at).toLocaleDateString() : '—'}</td>
+                      <td className="p-3 text-slate-700">{t(`workflow.transactionTypes.${transaction.transaction_type || ''}`)}</td>
+                      <td className="p-3 text-slate-600">{transaction.creator_name || transaction.created_by || '—'}</td>
+                      <td className="p-3"><StatusBadge status={transaction.status} /></td>
+                      <td className="p-3 text-right">{getActionButton(transaction)}</td>
                     </tr>
                   ))
                 )}
@@ -594,28 +598,28 @@ export default function ROPanel() {
             <div className="flex items-center gap-3">
               <button onClick={() => setSelected(null)}
                 className="text-slate-500 hover:text-slate-700 text-xs flex items-center gap-1 font-medium">
-                ← Back to List
+                ← {t('workflow.backToList')}
               </button>
               <span className="text-slate-300">|</span>
               <h2 className="font-bold text-sm text-slate-800">
-                Registration: {selected.transaction_number}
+                {t('workflow.registration')}: {selected.transaction_number}
               </h2>
               <StatusBadge status={selected.status} />
               {isFinished && (
                 <span className="text-[11px] bg-slate-200 text-slate-700 font-semibold px-2 py-0.5 rounded">
-                  Task Finished (Read Only)
+                  {t('workflow.taskFinishedReadOnly')}
                 </span>
               )}
             </div>
             <div className="flex items-center gap-2">
               <button onClick={refreshSelected}
                 className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-xs font-semibold flex items-center gap-1">
-                <RefreshCw className="w-3 h-3" /> Refresh
+                <RefreshCw className="w-3 h-3" /> {t('workflow.refresh')}
               </button>
               {canFinish && (
                 <button onClick={handleFinish}
                   className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold flex items-center gap-1 shadow-sm">
-                  <CheckCircle className="w-3.5 h-3.5" /> Finish
+                  <CheckCircle className="w-3.5 h-3.5" /> {t('workflow.finish')}
                 </button>
               )}
             </div>
@@ -623,16 +627,16 @@ export default function ROPanel() {
 
           {selected.split_parcels?.length > 0 && (
             <div className="p-4 border-b border-slate-200">
-              <h3 className="text-sm font-bold text-slate-800 mb-2">Parcel List after Split</h3>
+              <h3 className="text-sm font-bold text-slate-800 mb-2">{t('workflow.parcelListAfterSplit')}</h3>
               <div className="border border-slate-200 rounded-lg overflow-hidden">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                      <th className="p-2.5 text-left w-12">No</th>
-                      <th className="p-2.5 text-left">Parcel ID</th>
-                      <th className="p-2.5 text-left">Status</th>
-                      <th className="p-2.5 text-left">Area</th>
-                      <th className="p-2.5 text-left">Action</th>
+                      <th className="p-2.5 text-left w-12">{t('workflow.no')}</th>
+                      <th className="p-2.5 text-left">{t('workflow.parcelId')}</th>
+                      <th className="p-2.5 text-left">{t('workflow.status')}</th>
+                      <th className="p-2.5 text-left">{t('workflow.area')}</th>
+                      <th className="p-2.5 text-left">{t('workflow.action')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -642,14 +646,14 @@ export default function ROPanel() {
                         {selected._parentParcel?.parcel_code || selected.parcel_code} (Old)
                       </td>
                       <td className="p-2.5">
-                        <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold">Cancelled</span>
+                        <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold">{t('workflow.cancelled')}</span>
                       </td>
                       <td className="p-2.5">{Number(selected._parentParcel?.area_sqm || 0).toLocaleString()} m²</td>
                       <td className="p-2.5">
                         <button
                           onClick={() => handleSelectSplitParcel(null)}
                           className="text-blue-700 hover:text-blue-900 font-semibold">
-                          View
+                          {t('workflow.view')}
                         </button>
                       </td>
                     </tr>
@@ -658,14 +662,14 @@ export default function ROPanel() {
                         <td className="p-2.5">{index + 2}</td>
                         <td className="p-2.5 font-mono">{parcel.parcel_code}</td>
                         <td className="p-2.5">
-                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-semibold">Active</span>
+                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-semibold">{t('workflow.active')}</span>
                         </td>
                         <td className="p-2.5">{Number(parcel.area_sqm || 0).toLocaleString()} m²</td>
                         <td className="p-2.5">
                           <button
                             onClick={() => handleSelectSplitParcel(parcel)}
                             className={`font-semibold ${selected._activeSplitParcelId === parcel.parcel_id ? 'text-emerald-700' : 'text-blue-700 hover:text-blue-900'}`}>
-                            Register Holder
+                            {t('workflow.registerHolder')}
                           </button>
                         </td>
                       </tr>
@@ -681,19 +685,19 @@ export default function ROPanel() {
             <div className="w-full md:w-60 border-r border-slate-200 p-4 bg-slate-50/60 shrink-0 space-y-3">
               <div className="border border-blue-400 bg-blue-50/70 rounded px-3 py-1.5">
                 <h3 className="text-xs font-bold text-blue-900 tracking-wide">
-                  Parcel Information
+                  {t('workflow.parcelInformation')}
                 </h3>
               </div>
               <div className="space-y-2 text-xs">
                 {[
-                  ['Parcel ID', selected.parcel_code || '—'],
-                  ['Transaction ID', selected.transaction_number],
-                  ['Transaction Status', selected.status?.replace(/_/g, ' ')],
-                  ['Parcel Type', selected.land_use || selected.transaction_type?.replace(/_/g, ' ') || '—'],
-                  ['Zone', selected.region || '—'],
-                  ['City', selected.city || '—'],
-                  ['Sub-City', selected.sub_city || '—'],
-                  ['Woreda', selected.woreda || '—'],
+                  [t('workflow.parcelId'), selected.parcel_code || '—'],
+                  [t('workflow.transactionId'), selected.transaction_number],
+                  [t('workflow.transactionStatus'), t(`workflow.statuses.${selected.status}`)],
+                  [t('workflow.parcelType'), selected.land_use || t(`workflow.transactionTypes.${selected.transaction_type}`) || '—'],
+                  [t('workflow.zone'), selected.region || '—'],
+                  [t('workflow.city'), selected.city || '—'],
+                  [t('workflow.subCity'), selected.sub_city || '—'],
+                  [t('workflow.woreda'), selected.woreda || '—'],
                 ].map(([label, val]) => (
                   <div key={label} className="border-b border-slate-200/60 pb-1.5">
                     <span className="font-semibold text-slate-600 block text-[11px]">{label}:</span>
@@ -702,7 +706,7 @@ export default function ROPanel() {
                 ))}
                 {selected.area_sqm && (
                   <div className="border-b border-slate-200/60 pb-1.5">
-                    <span className="font-semibold text-slate-600 block text-[11px]">Area:</span>
+                    <span className="font-semibold text-slate-600 block text-[11px]">{t('workflow.area')}:</span>
                     <span className="text-slate-800 font-mono text-[11px]">{selected.area_sqm} m²</span>
                   </div>
                 )}
@@ -714,17 +718,17 @@ export default function ROPanel() {
               {/* Tab Navigation */}
               <div className="flex border-b border-slate-200 bg-slate-50/80 px-2 overflow-x-auto">
                 {[
-                  { key: 'holder', label: '1. Holder', icon: <UserPlus className="w-3.5 h-3.5" /> },
-                  { key: 'rrr', label: '2. RRR', icon: <FileText className="w-3.5 h-3.5" /> },
-                  { key: 'mortgage', label: '3. Mortgage', icon: <Scale className="w-3.5 h-3.5" /> },
-                  { key: 'injunction', label: '4. Court Injunction', icon: <Shield className="w-3.5 h-3.5" /> },
-                  { key: 'document', label: '5. Document', icon: <FileText className="w-3.5 h-3.5" /> },
-                  { key: 'map', label: '6. Map', icon: <MapPin className="w-3.5 h-3.5" /> },
+                  { key: 'holder', label: t('workflow.holderTab'), icon: <UserPlus className="w-3.5 h-3.5" /> },
+                  { key: 'rrr', label: t('workflow.rrrTab'), icon: <FileText className="w-3.5 h-3.5" /> },
+                  { key: 'mortgage', label: t('workflow.mortgageTab'), icon: <Scale className="w-3.5 h-3.5" /> },
+                  { key: 'injunction', label: t('workflow.courtInjunctionTab'), icon: <Shield className="w-3.5 h-3.5" /> },
+                  { key: 'document', label: t('workflow.documentTab'), icon: <FileText className="w-3.5 h-3.5" /> },
+                  { key: 'map', label: t('workflow.mapTab'), icon: <MapPin className="w-3.5 h-3.5" /> },
                 ].map(tab => (
                   <button
                     key={tab.key}
                     disabled={tab.key === 'map' && !mapAvailable}
-                    title={tab.key === 'map' && !mapAvailable ? 'Available after GO finishes digitizing this parcel' : undefined}
+                    title={tab.key === 'map' && !mapAvailable ? t('workflow.availableAfterGo') : undefined}
                     onClick={() => {
                       if (tab.key !== 'map' || mapAvailable) setActiveTab(tab.key);
                     }}
@@ -742,7 +746,7 @@ export default function ROPanel() {
               <div className={`p-5 min-h-[420px] ${isSplitParentSelected ? 'pointer-events-none opacity-60' : ''}`}>
                 {isSplitParentSelected && (
                   <div className="mb-4 rounded border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-                    This original parcel was cancelled by the split. Select an active child parcel above to register its holder.
+                    {t('workflow.originalParcelSplitMessage')}
                   </div>
                 )}
                 {/* ━━━━━ TAB 1: HOLDER (Natural, Legal, Group) ━━━━━━━━━━━━━━ */}
@@ -750,14 +754,14 @@ export default function ROPanel() {
                   <div>
                     <div className="flex items-center justify-between mb-3">
                       <div>
-                        <h4 className="text-sm font-bold text-slate-800">Holder / Party List</h4>
-                        <p className="text-[11px] text-slate-500">Register Natural Person, Legal Person, or Group Party holding rights on this parcel.</p>
+                        <h4 className="text-sm font-bold text-slate-800">{t('workflow.holderPartyList')}</h4>
+                        <p className="text-[11px] text-slate-500">{t('workflow.holderDescription')}</p>
                       </div>
                       {!isFinished && (
                         <button
                           onClick={() => { setEditingParty(null); setShowPartyModal(true); }}
                           className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold flex items-center gap-1 shadow-sm">
-                          <Plus className="w-3.5 h-3.5" /> Add Holder
+                          <Plus className="w-3.5 h-3.5" /> {t('workflow.addHolder')}
                         </button>
                       )}
                     </div>
@@ -768,11 +772,11 @@ export default function ROPanel() {
                         <div className="flex items-start gap-2">
                           <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                           <div>
-                            <strong className="text-amber-900 font-bold">Holder detected from Application:</strong>{' '}
+                            <strong className="text-amber-900 font-bold">{t('workflow.holderDetected')}</strong>{' '}
                             <span className="text-amber-800 font-medium">
                               {selected._autoHolder.first_name} {selected._autoHolder.father_name} {selected._autoHolder.grandfather_name}
                             </span>
-                            <p className="text-amber-700 text-[11px] mt-0.5">Click "Register Detected Holder" to quickly save this applicant as the primary natural person holder.</p>
+                            <p className="text-amber-700 text-[11px] mt-0.5">{t('workflow.quickSaveApplicant')}</p>
                           </div>
                         </div>
                         {!isFinished && (
@@ -780,7 +784,7 @@ export default function ROPanel() {
                             onClick={handleRegisterDetectedHolder}
                             disabled={registeringDetectedHolder}
                             className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 disabled:cursor-wait text-white rounded font-bold text-xs shrink-0 flex items-center gap-1 shadow-sm">
-                            <UserCheck className="w-3 h-3" /> {registeringDetectedHolder ? 'Registering...' : 'Register Detected Holder'}
+                            <UserCheck className="w-3 h-3" /> {registeringDetectedHolder ? t('workflow.registering') : t('workflow.registerDetectedHolder')}
                           </button>
                         )}
                       </div>
@@ -791,24 +795,24 @@ export default function ROPanel() {
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="bg-slate-100/80 text-slate-700 border-b border-slate-200 font-bold">
-                            <th className="p-2.5 text-left w-10">No</th>
-                            <th className="p-2.5 text-left">Party Type</th>
-                            <th className="p-2.5 text-left">Holder Name</th>
-                            <th className="p-2.5 text-left">Personal ID / TIN</th>
-                            <th className="p-2.5 text-left">Tutorship</th>
-                            <th className="p-2.5 text-center w-20">Update</th>
-                            <th className="p-2.5 text-center w-20">Delete</th>
+                            <th className="p-2.5 text-left w-10">{t('workflow.no')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.partyType')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.holderName')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.personalIdTin')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.tutorship')}</th>
+                            <th className="p-2.5 text-center w-20">{t('workflow.update')}</th>
+                            <th className="p-2.5 text-center w-20">{t('workflow.delete')}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {(!selected.parties || selected.parties.length === 0) ? (
-                            <tr><td colSpan="7" className="p-6 text-center text-slate-400">No holders registered yet. Click "+ Add Holder" above.</td></tr>
+                            <tr><td colSpan="7" className="p-6 text-center text-slate-400">{t('workflow.noHoldersRegistered')}</td></tr>
                           ) : (
                             selected.parties.map((p, i) => {
                               const holderName = p.party_type === 'LEGAL'
                                 ? p.organization_name
                                 : p.party_type === 'GROUP'
-                                  ? (p.organization_name || `${p.first_name || 'Group'} (Members: ${p.members?.length || 0})`)
+                                  ? (p.organization_name || `${p.first_name || t('workflow.groupParty')} (${t('workflow.members')}: ${p.members?.length || 0})`)
                                   : [p.first_name, p.father_name, p.grandfather_name].filter(Boolean).join(' ');
 
                               return (
@@ -820,19 +824,19 @@ export default function ROPanel() {
                                       p.party_type === 'GROUP' ? 'bg-purple-100 text-purple-800' :
                                       'bg-emerald-100 text-emerald-800'
                                     }`}>
-                                      {p.party_type === 'LEGAL' ? 'Legal Person' : p.party_type === 'GROUP' ? 'Group Party' : 'Natural Person'}
+                                      {p.party_type === 'LEGAL' ? t('workflow.legalPerson') : p.party_type === 'GROUP' ? t('workflow.groupParty') : t('workflow.naturalPerson')}
                                     </span>
                                   </td>
                                   <td className="p-2.5 font-bold text-slate-800">{holderName}</td>
                                   <td className="p-2.5 font-mono text-[11px] text-slate-600">{p.national_id || p.registration_number || '—'}</td>
                                   <td className="p-2.5 text-slate-600">
-                                    {p.is_under_tutorship ? <span className="text-amber-700 font-semibold">Yes ({p.tutor_name || 'Tutor'})</span> : 'No'}
+                                    {p.is_under_tutorship ? <span className="text-amber-700 font-semibold">{t('workflow.commonYes')} ({p.tutor_name || t('workflow.tutor')})</span> : t('workflow.commonNo')}
                                   </td>
                                   <td className="p-2.5 text-center">
                                     <button
                                       disabled={isFinished}
                                       onClick={() => { setEditingParty(p); setShowPartyModal(true); }}
-                                      title={isFinished ? 'Cannot modify finished task' : 'Update holder'}
+                                      title={isFinished ? t('workflow.modifyFinishedTask') : t('workflow.updateHolder')}
                                       className={`p-1.5 rounded border ${
                                         isFinished ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400' :
                                         'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200'
@@ -844,7 +848,7 @@ export default function ROPanel() {
                                     <button
                                       disabled={isFinished}
                                       onClick={() => handleDeleteParty(p.id)}
-                                      title={isFinished ? 'Cannot delete finished task' : 'Delete holder'}
+                                      title={isFinished ? t('workflow.deleteFinishedTask') : t('workflow.deleteHolder')}
                                       className={`p-1.5 rounded border ${
                                         isFinished ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400' :
                                         'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
@@ -869,33 +873,33 @@ export default function ROPanel() {
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <div className="border border-blue-300 bg-blue-50/70 rounded px-2.5 py-1">
-                          <h4 className="text-xs font-bold text-blue-900">Right List</h4>
+                          <h4 className="text-xs font-bold text-blue-900">{t('workflow.rightList')}</h4>
                         </div>
                         {!isFinished && (
                           <button onClick={() => { setEditingRight(null); setShowRightModal(true); }}
                             className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold flex items-center gap-1 shadow-sm">
-                            <Plus className="w-3.5 h-3.5" /> Add
+                            <Plus className="w-3.5 h-3.5" /> {t('workflow.add')}
                           </button>
                         )}
                       </div>
                       <div className="border border-slate-200 rounded-lg overflow-hidden">
                         <table className="w-full text-xs">
                           <thead><tr className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200">
-                            <th className="p-2.5 text-left">Acquisition Type</th>
-                            <th className="p-2.5 text-left">Right Type</th>
-                            <th className="p-2.5 text-left">Annual Payment</th>
-                            <th className="p-2.5 text-left">Begin Life Span</th>
-                            <th className="p-2.5 text-center w-28">Action</th>
+                            <th className="p-2.5 text-left">{t('workflow.acquisitionType')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.rightType')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.annualPayment')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.beginLifeSpan')}</th>
+                            <th className="p-2.5 text-center w-28">{t('workflow.action')}</th>
                           </tr></thead>
                           <tbody>
                             {(!selected.rights || selected.rights.length === 0) ? (
-                              <tr><td colSpan="5" className="p-5 text-center text-slate-400">No rights registered. Click "Add" above to register.</td></tr>
+                              <tr><td colSpan="5" className="p-5 text-center text-slate-400">{t('workflow.noRightsRegisteredAdd')}</td></tr>
                             ) : (
                               selected.rights.map(r => (
                                 <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50">
-                                  <td className="p-2.5 font-medium">{r.acquisition_type || '—'}</td>
+                                  <td className="p-2.5 font-medium">{r.acquisition_type ? t(`workflow.acquisitionTypes.${r.acquisition_type}`) : '—'}</td>
                                   <td className="p-2.5 font-bold text-blue-800">
-                                    {RIGHT_TYPES.find(t => t.value === r.right_type)?.label || (r.right_type || '').replace(/_/g, ' ')}
+                                    {t(`workflow.rightTypes.${r.right_type}`)}
                                   </td>
                                   <td className="p-2.5 font-mono font-medium">{r.ground_rent ? `${Number(r.ground_rent).toLocaleString()} ETB` : '—'}</td>
                                   <td className="p-2.5 text-slate-600">{r.start_date ? new Date(r.start_date).toLocaleDateString() : '—'}</td>
@@ -904,16 +908,16 @@ export default function ROPanel() {
                                       <button
                                         disabled={isFinished}
                                         onClick={() => { setEditingRight(r); setShowRightModal(true); }}
-                                        title={isFinished ? 'Cannot modify finished task' : 'Modify right information'}
+                                        title={isFinished ? t('workflow.modifyFinishedTask') : t('workflow.modifyRight')}
                                         className={`px-2 py-1 rounded border text-[11px] font-bold ${
                                           isFinished ? 'opacity-40 cursor-not-allowed bg-slate-100' : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200'
                                         }`}>
-                                        Modify
+                                        {t('workflow.modify')}
                                       </button>
                                       <button
                                         disabled={isFinished}
                                         onClick={() => handleDeleteRight(r.id)}
-                                        title={isFinished ? 'Cannot delete finished task' : 'Delete right'}
+                                        title={isFinished ? t('workflow.deleteFinishedTask') : t('workflow.deleteRight')}
                                         className={`p-1 rounded border ${
                                           isFinished ? 'opacity-40 cursor-not-allowed bg-slate-100' : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
                                         }`}>
@@ -933,34 +937,34 @@ export default function ROPanel() {
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <div className="border border-slate-300 bg-slate-50 rounded px-2.5 py-1">
-                          <h4 className="text-xs font-bold text-slate-800">Restriction List</h4>
+                          <h4 className="text-xs font-bold text-slate-800">{t('workflow.restrictionList')}</h4>
                         </div>
                         {!isFinished && (
                           <button onClick={() => { setEditingRestriction(null); setShowRestrictionModal(true); }}
                             className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold flex items-center gap-1 shadow-sm">
-                            <Plus className="w-3 h-3" /> Add
+                            <Plus className="w-3 h-3" /> {t('workflow.add')}
                           </button>
                         )}
                       </div>
                       <div className="border border-slate-200 rounded-lg overflow-hidden">
                         <table className="w-full text-xs">
                           <thead><tr className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200">
-                            <th className="p-2.5 text-left">Restriction Type</th>
-                            <th className="p-2.5 text-left">Begin Life Span</th>
-                            <th className="p-2.5 text-left">End Life Span</th>
-                            <th className="p-2.5 text-left">Description</th>
-                            <th className="p-2.5 text-left">Status</th>
-                            <th className="p-2.5 text-center w-28">Action</th>
+                            <th className="p-2.5 text-left">{t('workflow.restrictionType')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.beginLifeSpan')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.endLifeSpan')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.description')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.status')}</th>
+                            <th className="p-2.5 text-center w-28">{t('workflow.action')}</th>
                           </tr></thead>
                           <tbody>
                             {(!selected.restrictions || selected.restrictions.length === 0) ? (
-                              <tr><td colSpan="6" className="p-4 text-center text-slate-400">No general restrictions registered on this parcel.</td></tr>
+                              <tr><td colSpan="6" className="p-4 text-center text-slate-400">{t('workflow.noRestrictions')}</td></tr>
                             ) : (
                               selected.restrictions.map(r => {
                                 const isCancelled = r.status === 'CANCELLED';
                                 return (
                                   <tr key={r.id} className="border-t border-slate-100 hover:bg-slate-50">
-                                    <td className="p-2.5 font-bold text-slate-800">{r.restriction_type}</td>
+                                    <td className="p-2.5 font-bold text-slate-800">{t(`workflow.restrictionTypes.${r.restriction_type}`)}</td>
                                     <td className="p-2.5 text-slate-600">{r.imposed_date ? new Date(r.imposed_date).toLocaleDateString() : '—'}</td>
                                     <td className="p-2.5 text-slate-600">—</td>
                                     <td className="p-2.5 text-slate-700 max-w-xs truncate">{r.description}</td>
@@ -968,7 +972,7 @@ export default function ROPanel() {
                                       <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                                         isCancelled ? 'bg-slate-100 text-slate-600' : 'bg-amber-100 text-amber-800'
                                       }`}>
-                                        {isCancelled ? 'Released' : 'Restricted'}
+                                        {isCancelled ? t('workflow.released') : t('workflow.restricted')}
                                       </span>
                                     </td>
                                     <td className="p-2.5 text-center">
@@ -978,25 +982,25 @@ export default function ROPanel() {
                                             disabled={isFinished}
                                             onClick={() => { setReleasingRestriction(r); setShowRestrictionReleaseModal(true); }}
                                             className="px-2 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded font-bold text-[11px] shadow-sm">
-                                            Release
+                                            {t('workflow.release')}
                                           </button>
                                           <button
                                             disabled={isFinished}
                                             onClick={() => { setEditingRestriction(r); setShowRestrictionModal(true); }}
-                                            title="Modify"
+                                            title={t('workflow.modify')}
                                             className="p-1 text-blue-600 hover:text-blue-800">
                                             <Pencil className="w-3 h-3" />
                                           </button>
                                           <button
                                             disabled={isFinished}
                                             onClick={() => handleDeleteRestriction(r.id)}
-                                            title="Delete"
+                                            title={t('workflow.delete')}
                                             className="p-1 text-rose-600 hover:text-rose-800">
                                             <Trash2 className="w-3 h-3" />
                                           </button>
                                         </div>
                                       ) : (
-                                        <span className="text-slate-400 text-[11px]">Released</span>
+                                        <span className="text-slate-400 text-[11px]">{t('workflow.released')}</span>
                                       )}
                                     </td>
                                   </tr>
@@ -1011,11 +1015,11 @@ export default function ROPanel() {
                     {/* Section 3: Responsibility List */}
                     <div>
                       <div className="border border-slate-300 bg-slate-50 rounded px-2.5 py-1 mb-2 inline-block">
-                        <h4 className="text-xs font-bold text-slate-800">Responsibility List</h4>
+                        <h4 className="text-xs font-bold text-slate-800">{t('workflow.responsibilityList')}</h4>
                       </div>
                       <div className="border border-slate-200 rounded-lg p-3 text-xs bg-slate-50/40 text-slate-500 space-y-1">
-                        <p>• Landholder must maintain property in accordance with municipal zoning regulations.</p>
-                        <p>• Ground rent / annual lease payments must be settled before fiscal year end.</p>
+                        <p>• {t('workflow.responsibilityMaintain')}</p>
+                        <p>• {t('workflow.responsibilityPayments')}</p>
                       </div>
                     </div>
                   </div>
@@ -1026,13 +1030,13 @@ export default function ROPanel() {
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <div className="border border-blue-300 bg-blue-50/70 rounded px-2.5 py-1">
-                        <h4 className="text-xs font-bold text-blue-900">Mortgage List</h4>
+                        <h4 className="text-xs font-bold text-blue-900">{t('workflow.mortgageList')}</h4>
                       </div>
                       {!isFinished && (
                         <button
                           onClick={() => { setEditingMortgage(null); setShowMortgageModal(true); }}
                           className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold flex items-center gap-1 shadow-sm">
-                          <Plus className="w-3.5 h-3.5" /> Add
+                          <Plus className="w-3.5 h-3.5" /> {t('workflow.add')}
                         </button>
                       )}
                     </div>
@@ -1042,20 +1046,20 @@ export default function ROPanel() {
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200">
-                            <th className="p-2.5 text-left">Institution Name</th>
-                            <th className="p-2.5 text-left">Amount</th>
-                            <th className="p-2.5 text-left">Interest Rate</th>
-                            <th className="p-2.5 text-left">Rank</th>
-                            <th className="p-2.5 text-left">Letter Number</th>
-                            <th className="p-2.5 text-left">Restricted Date</th>
-                            <th className="p-2.5 text-left">End Loan Period</th>
-                            <th className="p-2.5 text-left">Status</th>
-                            <th className="p-2.5 text-center w-36">Action</th>
+                            <th className="p-2.5 text-left">{t('workflow.institutionName')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.amount')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.interestRate')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.rank')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.letterNumber')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.restrictedDate')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.endLoanPeriod')}</th>
+                            <th className="p-2.5 text-left">{t('workflow.status')}</th>
+                            <th className="p-2.5 text-center w-36">{t('workflow.action')}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {(!selected.mortgages || selected.mortgages.length === 0) ? (
-                            <tr><td colSpan="9" className="p-6 text-center text-slate-400">No mortgages registered on this parcel. Click "Add" above.</td></tr>
+                            <tr><td colSpan="9" className="p-6 text-center text-slate-400">{t('workflow.noMortgagesRegistered')}</td></tr>
                           ) : (
                             selected.mortgages.map(m => {
                               let meta = {};
@@ -1075,7 +1079,7 @@ export default function ROPanel() {
                                     <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                                       isCancelled ? 'bg-slate-100 text-slate-600' : 'bg-rose-100 text-rose-800'
                                     }`}>
-                                      {isCancelled ? 'Released' : 'Restricted'}
+                                      {isCancelled ? t('workflow.released') : t('workflow.restricted')}
                                     </span>
                                   </td>
                                   <td className="p-2.5 text-center">
@@ -1084,26 +1088,26 @@ export default function ROPanel() {
                                         <button
                                           disabled={isFinished}
                                           onClick={() => { setEditingMortgage(m); setShowMortgageModal(true); }}
-                                          title="Modify mortgage information"
+                                          title={t('workflow.modifyMortgage')}
                                           className="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded font-bold text-[11px]">
-                                          Modify
+                                          {t('workflow.modify')}
                                         </button>
                                         <button
                                           disabled={isFinished}
                                           onClick={() => { setReleasingMortgage(m); setShowMortgageReleaseModal(true); }}
                                           className="px-2 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded font-bold text-[11px] shadow-sm">
-                                          Release
+                                          {t('workflow.release')}
                                         </button>
                                         <button
                                           disabled={isFinished}
                                           onClick={() => handleDeleteMortgage(m.id)}
-                                          title="Delete"
+                                          title={t('workflow.delete')}
                                           className="p-1 text-rose-600 hover:text-rose-800">
                                           <Trash2 className="w-3.5 h-3.5" />
                                         </button>
                                       </div>
                                     ) : (
-                                      <span className="text-slate-400 text-[11px]">Released</span>
+                                      <span className="text-slate-400 text-[11px]">{t('workflow.released')}</span>
                                     )}
                                   </td>
                                 </tr>
@@ -1121,13 +1125,13 @@ export default function ROPanel() {
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <div className="border border-blue-300 bg-blue-50/70 rounded px-2.5 py-1">
-                        <h4 className="text-xs font-bold text-blue-900">Court Injunction List</h4>
+                        <h4 className="text-xs font-bold text-blue-900">{t('workflow.courtInjunctionList')}</h4>
                       </div>
                       {!isFinished && (
                         <button
                           onClick={() => { setEditingInjunction(null); setShowInjunctionModal(true); }}
                           className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold flex items-center gap-1 shadow-sm">
-                          <Plus className="w-3.5 h-3.5" /> Add
+                          <Plus className="w-3.5 h-3.5" /> {t('workflow.add')}
                         </button>
                       )}
                     </div>
@@ -1135,15 +1139,15 @@ export default function ROPanel() {
                     <div className="border border-slate-200 rounded-lg overflow-hidden">
                       <table className="w-full text-xs">
                         <thead><tr className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200">
-                          <th className="p-2.5 text-left">Court Name</th>
-                          <th className="p-2.5 text-left">Letter Number</th>
-                          <th className="p-2.5 text-left">Restricted Date</th>
-                          <th className="p-2.5 text-left">Status</th>
-                          <th className="p-2.5 text-center w-36">Action</th>
+                          <th className="p-2.5 text-left">{t('workflow.courtName')}</th>
+                          <th className="p-2.5 text-left">{t('workflow.letterNumber')}</th>
+                          <th className="p-2.5 text-left">{t('workflow.restrictedDate')}</th>
+                          <th className="p-2.5 text-left">{t('workflow.status')}</th>
+                          <th className="p-2.5 text-center w-36">{t('workflow.action')}</th>
                         </tr></thead>
                         <tbody>
                           {(!selected.injunctions || selected.injunctions.length === 0) ? (
-                            <tr><td colSpan="5" className="p-6 text-center text-slate-400">No court injunctions registered on this parcel. Click "Add" above.</td></tr>
+                            <tr><td colSpan="5" className="p-6 text-center text-slate-400">{t('workflow.noInjunctionsRegistered')}</td></tr>
                           ) : (
                             selected.injunctions.map(inj => {
                               const isCancelled = inj.status === 'CANCELLED';
@@ -1156,7 +1160,7 @@ export default function ROPanel() {
                                     <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                                       isCancelled ? 'bg-slate-100 text-slate-600' : 'bg-rose-100 text-rose-800'
                                     }`}>
-                                      {isCancelled ? 'Released' : 'Restricted'}
+                                      {isCancelled ? t('workflow.released') : t('workflow.restricted')}
                                     </span>
                                   </td>
                                   <td className="p-2.5 text-center">
@@ -1166,25 +1170,25 @@ export default function ROPanel() {
                                           disabled={isFinished}
                                           onClick={() => { setReleasingInjunction(inj); setShowInjunctionReleaseModal(true); }}
                                           className="px-2 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded font-bold text-[11px] shadow-sm">
-                                          Release
+                                          {t('workflow.release')}
                                         </button>
                                         <button
                                           disabled={isFinished}
                                           onClick={() => { setEditingInjunction(inj); setShowInjunctionModal(true); }}
-                                          title="Modify"
+                                          title={t('workflow.modify')}
                                           className="p-1 text-blue-600 hover:text-blue-800">
                                           <Pencil className="w-3.5 h-3.5" />
                                         </button>
                                         <button
                                           disabled={isFinished}
                                           onClick={() => handleDeleteInjunction(inj.id)}
-                                          title="Delete"
+                                          title={t('workflow.delete')}
                                           className="p-1 text-rose-600 hover:text-rose-800">
                                           <Trash2 className="w-3.5 h-3.5" />
                                         </button>
                                       </div>
                                     ) : (
-                                      <span className="text-slate-400 text-[11px]">Released</span>
+                                      <span className="text-slate-400 text-[11px]">{t('workflow.released')}</span>
                                     )}
                                   </td>
                                 </tr>
@@ -1220,15 +1224,13 @@ export default function ROPanel() {
                         <div>
                           <div className="flex items-center gap-2">
                             <FileText className="w-4 h-4 text-blue-700" />
-                            <h4 className="text-xs font-bold text-slate-800">
-                              Application & Transaction Document Archive
-                            </h4>
+                            <h4 className="text-xs font-bold text-slate-800">{t('workflow.documentArchiveTitle')}</h4>
                             <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded-full font-mono text-[11px] font-bold">
-                              {allDocs.length} Documents
+                              {t('workflow.documentCount', { count: allDocs.length })}
                             </span>
                           </div>
                           <p className="text-[11px] text-slate-500 mt-0.5">
-                            View original documents uploaded by the Front Desk Officer and digitize physical records for this application & transaction.
+                            {t('workflow.documentArchiveDescription')}
                           </p>
                         </div>
 
@@ -1238,7 +1240,7 @@ export default function ROPanel() {
                             className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold flex items-center gap-1.5 shadow-sm"
                           >
                             <Scan className="w-3.5 h-3.5" />
-                            <span>Digitize / Upload Document</span>
+                            <span>{t('workflow.digitizeUploadDocument')}</span>
                           </button>
                         )}
                       </div>
@@ -1246,12 +1248,12 @@ export default function ROPanel() {
                       {/* Filter Tabs */}
                       <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2 text-xs">
                         {[
-                          { id: 'ALL', label: `All Documents (${allDocs.length})` },
-                          { id: 'FDO', label: `Front Desk Intake (${fdoDocs.length})` },
-                          { id: 'RO', label: `RO Digitized (${roDocs.length})` },
-                          { id: 'APPLICANT', label: 'Applicant Docs' },
-                          { id: 'PARCEL', label: 'Parcel Docs' },
-                          { id: 'RRR', label: 'RRR Docs' },
+                          { id: 'ALL', label: t('workflow.allDocumentsCount', { count: allDocs.length }) },
+                          { id: 'FDO', label: t('workflow.frontDeskIntakeCount', { count: fdoDocs.length }) },
+                          { id: 'RO', label: t('workflow.roDigitizedCount', { count: roDocs.length }) },
+                          { id: 'APPLICANT', label: t('workflow.applicantDocs') },
+                          { id: 'PARCEL', label: t('workflow.parcelDocs') },
+                          { id: 'RRR', label: t('workflow.rrrDocs') },
                         ].map(f => (
                           <button
                             key={f.id}
@@ -1272,13 +1274,13 @@ export default function ROPanel() {
                         <table className="w-full text-xs">
                           <thead>
                             <tr className="bg-slate-100/90 text-slate-700 font-bold border-b border-slate-200">
-                              <th className="p-2.5 text-left w-10">No</th>
-                              <th className="p-2.5 text-left">Document Type</th>
-                              <th className="p-2.5 text-left">Category</th>
-                              <th className="p-2.5 text-left">Source / Uploader</th>
-                              <th className="p-2.5 text-left">File Details</th>
-                              <th className="p-2.5 text-left">Uploaded Date</th>
-                              <th className="p-2.5 text-right w-28">Actions</th>
+                              <th className="p-2.5 text-left w-10">{t('workflow.no')}</th>
+                              <th className="p-2.5 text-left">{t('workflow.documentType')}</th>
+                              <th className="p-2.5 text-left">{t('workflow.categoryLabel')}</th>
+                              <th className="p-2.5 text-left">{t('workflow.sourceUploader')}</th>
+                              <th className="p-2.5 text-left">{t('workflow.fileDetails')}</th>
+                              <th className="p-2.5 text-left">{t('workflow.uploadedDate')}</th>
+                              <th className="p-2.5 text-right w-28">{t('workflow.actionsTitle')}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1286,13 +1288,13 @@ export default function ROPanel() {
                               <tr>
                                 <td colSpan="7" className="p-8 text-center text-slate-400">
                                   <FolderOpen className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                                  <p className="font-semibold text-slate-600">No documents found matching this filter.</p>
+                                  <p className="font-semibold text-slate-600">{t('workflow.noDocumentsMatch')}</p>
                                   {!isFinished && (
                                     <button
                                       onClick={() => setShowDigitizeModal(true)}
                                       className="mt-2 text-blue-600 hover:text-blue-800 font-bold text-xs inline-flex items-center gap-1"
                                     >
-                                      <Plus className="w-3.5 h-3.5" /> Digitize a document now
+                                      <Plus className="w-3.5 h-3.5" /> {t('workflow.digitizeNow')}
                                     </button>
                                   )}
                                 </td>
@@ -1314,7 +1316,7 @@ export default function ROPanel() {
                                     <td className="p-2.5 text-slate-500 font-mono">{i + 1}</td>
                                     <td className="p-2.5">
                                       <div className="font-bold text-slate-800">{d.document_type || d.documentType || '—'}</div>
-                                      <div className="text-[10px] font-mono text-slate-500">Ref: {d.reference_number || d.referenceNumber || '—'}</div>
+                                      <div className="text-[10px] font-mono text-slate-500">{t('workflow.referenceShort')} {d.reference_number || d.referenceNumber || '—'}</div>
                                     </td>
                                     <td className="p-2.5">
                                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -1324,26 +1326,26 @@ export default function ROPanel() {
                                             ? 'bg-emerald-100 text-emerald-800'
                                             : 'bg-purple-100 text-purple-800'
                                       }`}>
-                                        {d.category || 'GENERAL'}
+                                        {d.category ? t(`workflow.documentCategories.${d.category}`) : t('workflow.general')}
                                       </span>
                                     </td>
                                     <td className="p-2.5">
                                       {isFDO ? (
                                         <div className="flex items-center gap-1 text-[11px]">
                                           <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-bold flex items-center gap-1">
-                                            <UserCheck className="w-3 h-3 text-sky-600" /> Front Desk Intake
+                                            <UserCheck className="w-3 h-3 text-sky-600" /> {t('workflow.frontDeskIntake')}
                                           </span>
                                           {d.uploader_name && <span className="text-slate-500 text-[10px]">({d.uploader_name})</span>}
                                         </div>
                                       ) : isRO ? (
                                         <div className="flex items-center gap-1 text-[11px]">
                                           <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 font-bold flex items-center gap-1">
-                                            <Scan className="w-3 h-3 text-purple-600" /> RO Digitized
+                                            <Scan className="w-3 h-3 text-purple-600" /> {t('workflow.roDigitized')}
                                           </span>
                                           {d.uploader_name && <span className="text-slate-500 text-[10px]">({d.uploader_name})</span>}
                                         </div>
                                       ) : (
-                                        <span className="text-slate-600 text-[11px] font-medium">{d.uploader_name || 'System / DO'}</span>
+                                        <span className="text-slate-600 text-[11px] font-medium">{d.uploader_name || t('workflow.systemDo')}</span>
                                       )}
                                     </td>
                                     <td className="p-2.5">
@@ -1360,7 +1362,7 @@ export default function ROPanel() {
                                         <button
                                           onClick={() => setPreviewDoc(d)}
                                           className="p-1.5 bg-slate-100 hover:bg-blue-100 hover:text-blue-700 rounded text-slate-600 transition-colors"
-                                          title="View Document Preview"
+                                          title={t('workflow.viewDocumentPreview')}
                                         >
                                           <Eye className="w-3.5 h-3.5" />
                                         </button>
@@ -1370,7 +1372,7 @@ export default function ROPanel() {
                                             window.open(`/api/documents/${d.id}/download?token=${token}`, '_blank');
                                           }}
                                           className="p-1.5 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-700 rounded text-slate-600 transition-colors"
-                                          title="Download Document"
+                                          title={t('workflow.downloadDocument')}
                                         >
                                           <Download className="w-3.5 h-3.5" />
                                         </button>
@@ -1378,7 +1380,7 @@ export default function ROPanel() {
                                           <button
                                             onClick={() => handleDeleteDocument(d.id)}
                                             className="p-1.5 bg-slate-100 hover:bg-rose-100 hover:text-rose-700 rounded text-slate-400 transition-colors"
-                                            title="Delete Document"
+                                            title={t('workflow.deleteDocument')}
                                           >
                                             <Trash2 className="w-3.5 h-3.5" />
                                           </button>
@@ -1401,9 +1403,9 @@ export default function ROPanel() {
                   mapAvailable ? (
                     <div className="space-y-4">
                       <div>
-                        <h4 className="text-sm font-bold text-slate-800">Parcel Map & Spatial Information</h4>
+                        <h4 className="text-sm font-bold text-slate-800">{t('workflow.parcelMapSpatial')}</h4>
                         <p className="text-[11px] text-slate-500">
-                          Digitized boundary linked to transaction {selected.transaction_number}.
+                          {t('workflow.digitizedBoundaryDescription')} {selected.transaction_number}.
                         </p>
                       </div>
                       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)] gap-4">
@@ -1449,46 +1451,46 @@ export default function ROPanel() {
                         </div>
                         <div className="space-y-3 text-xs">
                           <div className="border border-slate-200 rounded-lg p-3 bg-slate-50">
-                            <h5 className="font-bold text-slate-800 mb-2">Parcel Details</h5>
+                            <h5 className="font-bold text-slate-800 mb-2">{t('workflow.parcelDetails')}</h5>
                             <dl className="space-y-1.5">
-                              <div className="flex justify-between gap-2"><dt className="text-slate-500">Parcel Code</dt><dd className="font-mono font-semibold text-right">{selected.parcel_code || '—'}</dd></div>
-                              <div className="flex justify-between gap-2"><dt className="text-slate-500">Area</dt><dd className="font-semibold text-right">{selected.area_sqm ? `${selected.area_sqm} m²` : '—'}</dd></div>
-                              <div className="flex justify-between gap-2"><dt className="text-slate-500">Land Use</dt><dd className="text-right">{selected.land_use || '—'}</dd></div>
-                              <div className="flex justify-between gap-2"><dt className="text-slate-500">CRS</dt><dd className="font-mono text-right">EPSG:4326</dd></div>
+                              <div className="flex justify-between gap-2"><dt className="text-slate-500">{t('workflow.parcelCodeHeading')}</dt><dd className="font-mono font-semibold text-right">{selected.parcel_code || '—'}</dd></div>
+                              <div className="flex justify-between gap-2"><dt className="text-slate-500">{t('workflow.area')}</dt><dd className="font-semibold text-right">{selected.area_sqm ? `${selected.area_sqm} m²` : '—'}</dd></div>
+                              <div className="flex justify-between gap-2"><dt className="text-slate-500">{t('workflow.landUse')}</dt><dd className="text-right">{selected.land_use ? t(`workflow.landUses.${selected.land_use}`) : '—'}</dd></div>
+                              <div className="flex justify-between gap-2"><dt className="text-slate-500">{t('workflow.crs')}</dt><dd className="font-mono text-right">EPSG:4326</dd></div>
                             </dl>
                           </div>
                           <div className="border border-slate-200 rounded-lg p-3">
-                            <h5 className="font-bold text-slate-800 mb-2">Boundary Points ({selected.border_points?.length || 0})</h5>
+                            <h5 className="font-bold text-slate-800 mb-2">{t('workflow.boundaryPointsCount', { count: selected.border_points?.length || 0 })}</h5>
                             {selected.border_points?.length ? (
                               <div className="max-h-36 overflow-auto space-y-1">
                                 {selected.border_points.map(point => {
                                   const [latitude, longitude] = parseWktCoordinates(point.geometry_wkt)[0] || [];
                                   return (
                                     <div key={point.id} className="flex justify-between gap-2 border-b border-slate-100 pb-1">
-                                      <span className="font-mono">{point.point_number || 'Point'}</span>
+                                      <span className="font-mono">{point.point_number || t('workflow.point')}</span>
                                       <span className="text-slate-500 text-right">
                                         {Number.isFinite(latitude) && Number.isFinite(longitude)
                                           ? `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`
-                                          : 'Coordinates unavailable'}
+                                          : t('workflow.coordinatesUnavailable')}
                                       </span>
                                     </div>
                                   );
                                 })}
                               </div>
-                            ) : <p className="text-slate-500">No separate border points recorded.</p>}
+                            ) : <p className="text-slate-500">{t('workflow.noBorderPoints')}</p>}
                           </div>
                           <div className="border border-slate-200 rounded-lg p-3">
-                            <h5 className="font-bold text-slate-800 mb-2">Boundary Lines ({selected.boundary_lines?.length || 0})</h5>
+                            <h5 className="font-bold text-slate-800 mb-2">{t('workflow.boundaryLinesCount', { count: selected.boundary_lines?.length || 0 })}</h5>
                             {selected.boundary_lines?.length ? (
                               <div className="space-y-1">
                                 {selected.boundary_lines.map(line => (
                                   <div key={line.id} className="flex justify-between gap-2">
-                                    <span className="font-mono">{line.line_number || 'Boundary'}</span>
-                                    <span className="text-slate-500">{line.length_m ? `${line.length_m} m` : 'Length not recorded'}</span>
+                                    <span className="font-mono">{line.line_number || t('workflow.boundary')}</span>
+                                    <span className="text-slate-500">{line.length_m ? `${line.length_m} m` : t('workflow.lengthNotRecorded')}</span>
                                   </div>
                                 ))}
                               </div>
-                            ) : <p className="text-slate-500">No separate boundary lines recorded.</p>}
+                            ) : <p className="text-slate-500">{t('workflow.noBoundaryLines')}</p>}
                           </div>
                         </div>
                       </div>
@@ -1496,8 +1498,8 @@ export default function ROPanel() {
                   ) : (
                     <div className="text-center py-12 text-slate-400">
                       <MapPin className="w-12 h-12 mx-auto mb-3 text-slate-300" />
-                      <p className="font-bold text-slate-600">Parcel map is not available yet</p>
-                      <p className="text-xs mt-1">The GO must draw the parcel, save its geometry, and finish the transaction first.</p>
+                      <p className="font-bold text-slate-600">{t('workflow.parcelMapUnavailable')}</p>
+                      <p className="text-xs mt-1">{t('workflow.parcelMapInstructions')}</p>
                     </div>
                   )
                 )}
@@ -1512,6 +1514,7 @@ export default function ROPanel() {
       {/* 1. PARTY REGISTRATION MODAL */}
       {showPartyModal && selected && (
         <ComprehensivePartyModal
+          t={t}
           txn={selected}
           initialParty={editingParty}
           onClose={() => { setShowPartyModal(false); setEditingParty(null); }}
@@ -1522,6 +1525,7 @@ export default function ROPanel() {
       {/* 2. RIGHT MODAL (Screenshot 4: Modify Right Information) */}
       {showRightModal && selected && (
         <RightModalMatching
+          t={t}
           txn={selected}
           initialRight={editingRight}
           onClose={() => { setShowRightModal(false); setEditingRight(null); }}
@@ -1532,6 +1536,7 @@ export default function ROPanel() {
       {/* 3. MORTGAGE MODAL (Screenshot 4: Add & Screenshot 5: Modify Mortgage Information) */}
       {showMortgageModal && selected && (
         <ComprehensiveMortgageModal
+          t={t}
           txn={selected}
           initialMortgage={editingMortgage}
           onClose={() => { setShowMortgageModal(false); setEditingMortgage(null); }}
@@ -1542,6 +1547,7 @@ export default function ROPanel() {
       {/* 4. MORTGAGE RELEASE MODAL */}
       {showMortgageReleaseModal && releasingMortgage && (
         <MortgageReleaseModal
+          t={t}
           mortgage={releasingMortgage}
           onClose={() => { setShowMortgageReleaseModal(false); setReleasingMortgage(null); }}
           onSaved={() => { setShowMortgageReleaseModal(false); setReleasingMortgage(null); refreshSelected(); }}
@@ -1551,6 +1557,7 @@ export default function ROPanel() {
       {/* 5. COURT INJUNCTION MODAL (Screenshot 1: Add Court Injunction Information) */}
       {showInjunctionModal && selected && (
         <CourtInjunctionModalMatching
+          t={t}
           txn={selected}
           initialInjunction={editingInjunction}
           onClose={() => { setShowInjunctionModal(false); setEditingInjunction(null); }}
@@ -1561,6 +1568,7 @@ export default function ROPanel() {
       {/* 6. COURT INJUNCTION RELEASE MODAL (Screenshot 2: Cancel/Release Court Injunction) */}
       {showInjunctionReleaseModal && releasingInjunction && (
         <CourtInjunctionReleaseModal
+          t={t}
           injunction={releasingInjunction}
           onClose={() => { setShowInjunctionReleaseModal(false); setReleasingInjunction(null); }}
           onSaved={() => { setShowInjunctionReleaseModal(false); setReleasingInjunction(null); refreshSelected(); }}
@@ -1570,6 +1578,7 @@ export default function ROPanel() {
       {/* 7. GENERAL RESTRICTION MODAL (Screenshot 3: Add General Restriction) */}
       {showRestrictionModal && selected && (
         <GeneralRestrictionModalMatching
+          t={t}
           txn={selected}
           initialRestriction={editingRestriction}
           onClose={() => { setShowRestrictionModal(false); setEditingRestriction(null); }}
@@ -1580,6 +1589,7 @@ export default function ROPanel() {
       {/* 8. GENERAL RESTRICTION RELEASE MODAL */}
       {showRestrictionReleaseModal && releasingRestriction && (
         <GeneralRestrictionReleaseModal
+          t={t}
           restriction={releasingRestriction}
           onClose={() => { setShowRestrictionReleaseModal(false); setReleasingRestriction(null); }}
           onSaved={() => { setShowRestrictionReleaseModal(false); setReleasingRestriction(null); refreshSelected(); }}
@@ -1589,6 +1599,7 @@ export default function ROPanel() {
       {/* 9. DIGITIZE / UPLOAD DOCUMENT MODAL */}
       {showDigitizeModal && selected && (
         <DigitizeDocumentModal
+          t={t}
           txn={selected}
           onClose={() => setShowDigitizeModal(false)}
           onSaved={() => {
@@ -1601,6 +1612,7 @@ export default function ROPanel() {
       {/* 10. PREVIEW DOCUMENT MODAL */}
       {previewDoc && (
         <PreviewDocumentModal
+          t={t}
           doc={previewDoc}
           onClose={() => setPreviewDoc(null)}
         />
@@ -1613,7 +1625,7 @@ export default function ROPanel() {
 // ═════════════════════════════════════════════════════════════════════════════
 // 1. PARTY MODAL: Screenshots 1, 2, 3 (Legal, Natural, Group)
 // ═════════════════════════════════════════════════════════════════════════════
-function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
+function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved, t }) {
   const isEditing = Boolean(initialParty && initialParty.id);
   const [partyType, setPartyType] = useState(initialParty?.party_type || 'NATURAL');
   const [isUnderTutorship, setIsUnderTutorship] = useState(initialParty?.is_under_tutorship || false);
@@ -1660,7 +1672,7 @@ function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
   const handleAddMember = (e) => {
     e.preventDefault();
     if (!memberInput.first_name || !memberInput.father_name) {
-      toast.error('Member first name and father name are required');
+      toast.error(t('workflow.memberNameRequired'));
       return;
     }
     setMembers([...members, { ...memberInput, id: Date.now() }]);
@@ -1674,7 +1686,7 @@ function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!window.confirm('Are you sure you want to save this holder information?')) return;
+    if (!window.confirm(t('workflow.holderSaveConfirm'))) return;
 
     setSaving(true);
     try {
@@ -1687,7 +1699,7 @@ function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
 
       if (partyType === 'NATURAL') {
         if (!naturalForm.first_name || !naturalForm.father_name) {
-          toast.error('First Name and Father Name are required for Natural Person');
+          toast.error(t('workflow.naturalNamesRequired'));
           setSaving(false);
           return;
         }
@@ -1704,7 +1716,7 @@ function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
         };
       } else if (partyType === 'LEGAL') {
         if (!legalForm.institution_name) {
-          toast.error('Institution Name is required for Legal Person');
+          toast.error(t('workflow.institutionRequired'));
           setSaving(false);
           return;
         }
@@ -1721,7 +1733,7 @@ function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
         };
       } else if (partyType === 'GROUP') {
         if (!groupForm.group_party_name) {
-          toast.error('Group party name is required');
+          toast.error(t('workflow.groupNameRequired'));
           setSaving(false);
           return;
         }
@@ -1735,15 +1747,15 @@ function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
 
       if (isEditing) {
         await API.put(`/parties/${initialParty.id}`, payload);
-        toast.success('✅ Holder updated successfully');
+        toast.success(`✅ ${t('workflow.holderUpdated')}`);
       } else {
         await API.post('/parties', payload);
-        toast.success('✅ Holder registered successfully');
+        toast.success(`✅ ${t('workflow.holderRegisteredSuccess')}`);
       }
       onSaved();
     } catch (err) {
       console.error('Save party error:', err);
-      toast.error(err.response?.data?.message || 'Failed to save party. Please check required fields.');
+      toast.error(err.response?.data?.message || t('workflow.failedSaveParty'));
     } finally {
       setSaving(false);
     }
@@ -1755,17 +1767,17 @@ function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
         <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl">
           <div className="border border-blue-400 bg-blue-50/80 px-3 py-1 rounded">
             <h3 className="font-bold text-xs text-blue-950">
-              Basic Information
+              {t('workflow.basicInformation')}
             </h3>
           </div>
           <div className="flex items-center gap-1.5">
             <button type="button" onClick={handleSubmit} disabled={saving}
               className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold flex items-center gap-1 shadow-sm">
-              <Save className="w-3.5 h-3.5" /> Save
+              <Save className="w-3.5 h-3.5" /> {t('workflow.save')}
             </button>
             <button type="button" onClick={onClose}
               className="px-3 py-1 bg-rose-500 hover:bg-rose-600 text-white rounded text-xs font-bold flex items-center gap-1">
-              <RotateCcw className="w-3.5 h-3.5" /> Reset
+              <RotateCcw className="w-3.5 h-3.5" /> {t('workflow.reset')}
             </button>
             <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700 ml-2"><X className="w-4 h-4" /></button>
           </div>
@@ -1773,11 +1785,11 @@ function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
           <div className="flex items-center gap-4 bg-slate-50 p-3 rounded-lg border border-slate-200">
-            <label className="font-bold text-slate-800 shrink-0">Party Type:<span className="text-rose-500">*</span></label>
+            <label className="font-bold text-slate-800 shrink-0">{t('workflow.partyType')}<span className="text-rose-500">*</span></label>
             <select value={partyType} onChange={e => setPartyType(e.target.value)} className="flex-1 p-2 border border-slate-300 rounded font-semibold text-slate-800 bg-white">
-              <option value="NATURAL">Natural Person</option>
-              <option value="LEGAL">Legal Person</option>
-              <option value="GROUP">Group Party</option>
+              <option value="NATURAL">{t('workflow.naturalPerson')}</option>
+              <option value="LEGAL">{t('workflow.legalPerson')}</option>
+              <option value="GROUP">{t('workflow.groupParty')}</option>
             </select>
           </div>
 
@@ -1786,48 +1798,48 @@ function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
             <div className="space-y-3">
               <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-lg">
                 <div className="flex items-center gap-4">
-                  <span className="font-bold text-slate-800">Tutor:</span>
+                  <span className="font-bold text-slate-800">{t('workflow.tutorLabel')}</span>
                   <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
-                    <input type="radio" name="tutor" checked={isUnderTutorship} onChange={() => setIsUnderTutorship(true)} /> Yes
+                    <input type="radio" name="tutor" checked={isUnderTutorship} onChange={() => setIsUnderTutorship(true)} /> {t('workflow.commonYes')}
                   </label>
                   <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
-                    <input type="radio" name="tutor" checked={!isUnderTutorship} onChange={() => setIsUnderTutorship(false)} /> No
+                    <input type="radio" name="tutor" checked={!isUnderTutorship} onChange={() => setIsUnderTutorship(false)} /> {t('workflow.commonNo')}
                   </label>
                 </div>
                 {isUnderTutorship ? (
                   <div className="mt-2.5">
-                    <label className="font-bold text-blue-900 block mb-1">Tutor Full Name / Organization:<span className="text-rose-500">*</span></label>
-                    <input type="text" placeholder="Enter legal tutor or guardian name..." value={tutorName} onChange={e => setTutorName(e.target.value)} className="w-full p-2 border border-blue-300 rounded bg-white" required />
+                    <label className="font-bold text-blue-900 block mb-1">{t('workflow.tutorFullNameOrganization')}<span className="text-rose-500">*</span></label>
+                    <input type="text" placeholder={t('workflow.tutorLegalNamePlaceholder')} value={tutorName} onChange={e => setTutorName(e.target.value)} className="w-full p-2 border border-blue-300 rounded bg-white" required />
                   </div>
                 ) : (
-                  <p className="text-[11px] text-slate-500 mt-1 italic">If landholding users are under tutorship administration, tick on yes and register tutor info.</p>
+                  <p className="text-[11px] text-slate-500 mt-1 italic">{t('workflow.tutorshipHelp')}</p>
                 )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div><label className="font-semibold text-slate-700 block mb-1">First Name:<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={naturalForm.first_name} onChange={e => setNaturalForm({...naturalForm, first_name: e.target.value})} required /></div>
-                <div><label className="font-semibold text-slate-700 block mb-1">Father Name:<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={naturalForm.father_name} onChange={e => setNaturalForm({...naturalForm, father_name: e.target.value})} required /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.firstName')}<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={naturalForm.first_name} onChange={e => setNaturalForm({...naturalForm, first_name: e.target.value})} required /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.fatherName')}<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={naturalForm.father_name} onChange={e => setNaturalForm({...naturalForm, father_name: e.target.value})} required /></div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div><label className="font-semibold text-slate-700 block mb-1">Grand Father Name:<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={naturalForm.grandfather_name} onChange={e => setNaturalForm({...naturalForm, grandfather_name: e.target.value})} required /></div>
-                <div><label className="font-semibold text-slate-700 block mb-1">Mother Name:<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={naturalForm.mother_name} onChange={e => setNaturalForm({...naturalForm, mother_name: e.target.value})} /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.grandfatherName')}<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={naturalForm.grandfather_name} onChange={e => setNaturalForm({...naturalForm, grandfather_name: e.target.value})} required /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.motherName')}<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={naturalForm.mother_name} onChange={e => setNaturalForm({...naturalForm, mother_name: e.target.value})} /></div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div><label className="font-semibold text-slate-700 block mb-1">Birth Date:<span className="text-rose-500">*</span></label><input type="date" className="w-full p-2 border border-slate-300 rounded" value={naturalForm.birth_date} onChange={e => setNaturalForm({...naturalForm, birth_date: e.target.value})} /></div>
-                <div><label className="font-semibold text-slate-700 block mb-1">Birth Place:<span className="text-rose-500">*</span></label><input type="text" placeholder="e.g. Kombolcha" className="w-full p-2 border border-slate-300 rounded" value={naturalForm.birth_place} onChange={e => setNaturalForm({...naturalForm, birth_place: e.target.value})} /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.birthDate')}<span className="text-rose-500">*</span></label><input type="date" className="w-full p-2 border border-slate-300 rounded" value={naturalForm.birth_date} onChange={e => setNaturalForm({...naturalForm, birth_date: e.target.value})} /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.birthPlace')}<span className="text-rose-500">*</span></label><input type="text" placeholder={t('workflow.birthPlaceExample')} className="w-full p-2 border border-slate-300 rounded" value={naturalForm.birth_place} onChange={e => setNaturalForm({...naturalForm, birth_place: e.target.value})} /></div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div><label className="font-semibold text-slate-700 block mb-1">Gender:<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={naturalForm.sex} onChange={e => setNaturalForm({...naturalForm, sex: e.target.value})}><option value="M">Male</option><option value="F">Female</option></select></div>
-                <div><label className="font-semibold text-slate-700 block mb-1">Marital Status:<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={naturalForm.marital_status} onChange={e => setNaturalForm({...naturalForm, marital_status: e.target.value})}><option value="Single">Single</option><option value="Married">Married</option><option value="Divorced">Divorced</option><option value="Widowed">Widowed</option></select></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.gender')}<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={naturalForm.sex} onChange={e => setNaturalForm({...naturalForm, sex: e.target.value})}><option value="M">{t('workflow.genders.Male')}</option><option value="F">{t('workflow.genders.Female')}</option></select></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.maritalStatus')}<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={naturalForm.marital_status} onChange={e => setNaturalForm({...naturalForm, marital_status: e.target.value})}>{['Single', 'Married', 'Divorced', 'Widowed'].map(status => <option key={status} value={status}>{t(`workflow.maritalStatuses.${status}`)}</option>)}</select></div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
-                <div><label className="font-semibold text-slate-700 block mb-1">Tin Number:</label><input type="text" placeholder="TIN..." className="w-full p-2 border border-slate-300 rounded" value={naturalForm.tin_number} onChange={e => setNaturalForm({...naturalForm, tin_number: e.target.value})} /></div>
-                <div><label className="font-semibold text-slate-700 block mb-1">Personal Id Type:<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={naturalForm.personal_id_type} onChange={e => setNaturalForm({...naturalForm, personal_id_type: e.target.value})}><option value="Kebele ID">Kebele ID</option><option value="National ID">National ID</option><option value="Passport">Passport</option><option value="Driving License">Driving License</option></select></div>
-                <div><label className="font-semibold text-slate-700 block mb-1">Personal ID:<span className="text-rose-500">*</span></label><input type="text" placeholder="ID Number..." className="w-full p-2 border border-slate-300 rounded" value={naturalForm.personal_id} onChange={e => setNaturalForm({...naturalForm, personal_id: e.target.value})} /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.tinNumber')}</label><input type="text" placeholder={t('workflow.tinPlaceholder')} className="w-full p-2 border border-slate-300 rounded" value={naturalForm.tin_number} onChange={e => setNaturalForm({...naturalForm, tin_number: e.target.value})} /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.personalIdType')}<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={naturalForm.personal_id_type} onChange={e => setNaturalForm({...naturalForm, personal_id_type: e.target.value})}>{['Kebele ID', 'National ID', 'Passport', 'Driving License'].map(idType => <option key={idType} value={idType}>{t(`workflow.personalIdTypes.${idType}`)}</option>)}</select></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.personalId')}<span className="text-rose-500">*</span></label><input type="text" placeholder={t('workflow.idNumberPlaceholder')} className="w-full p-2 border border-slate-300 rounded" value={naturalForm.personal_id} onChange={e => setNaturalForm({...naturalForm, personal_id: e.target.value})} /></div>
               </div>
             </div>
           )}
@@ -1836,25 +1848,25 @@ function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
           {partyType === 'LEGAL' && (
             <div className="space-y-4">
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
-                <div className="border border-blue-400 bg-blue-50/80 px-2 py-0.5 rounded inline-block"><h4 className="text-[11px] font-bold text-blue-900">Basic Information</h4></div>
-                <div><label className="font-semibold text-slate-700 block mb-1">Institution Name:<span className="text-rose-500">*</span></label><input type="text" placeholder="e.g. Commercial Bank of Ethiopia, ABC Real Estate" className="w-full p-2 border border-slate-300 rounded" value={legalForm.institution_name} onChange={e => setLegalForm({...legalForm, institution_name: e.target.value})} required /></div>
+                <div className="border border-blue-400 bg-blue-50/80 px-2 py-0.5 rounded inline-block"><h4 className="text-[11px] font-bold text-blue-900">{t('workflow.basicInformation')}</h4></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.institutionNameLabel')}<span className="text-rose-500">*</span></label><input type="text" placeholder={t('workflow.institutionPlaceholder')} className="w-full p-2 border border-slate-300 rounded" value={legalForm.institution_name} onChange={e => setLegalForm({...legalForm, institution_name: e.target.value})} required /></div>
                 <div className="grid grid-cols-2 gap-3">
-                  <div><label className="font-semibold text-slate-700 block mb-1">Legal Party Type:<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={legalForm.legal_party_type} onChange={e => setLegalForm({...legalForm, legal_party_type: e.target.value})}><option value="Company">Private Limited Company (PLC)</option><option value="Share Company">Share Company (S.C.)</option><option value="Bank">Bank / Financial Institution</option><option value="Association">Association / NGO</option><option value="Condominium">Condominium Administration</option><option value="Public Body">Public Body / Government Agency</option><option value="Embassy">Embassy / International Mission</option><option value="Other">Other</option></select></div>
-                  <div><label className="font-semibold text-slate-700 block mb-1">Tin Number:<span className="text-rose-500">*</span></label><input type="text" placeholder="e.g. 0001234567" className="w-full p-2 border border-slate-300 rounded font-mono" value={legalForm.tin_number} onChange={e => setLegalForm({...legalForm, tin_number: e.target.value})} required /></div>
+                  <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.legalPartyTypeLabel')}<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={legalForm.legal_party_type} onChange={e => setLegalForm({...legalForm, legal_party_type: e.target.value})}>{['Company', 'Share Company', 'Bank', 'Association', 'Condominium', 'Public Body', 'Embassy', 'Other'].map(type => <option key={type} value={type}>{t(`workflow.legalPartyTypes.${type}`)}</option>)}</select></div>
+                  <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.tinNumber')}<span className="text-rose-500">*</span></label><input type="text" placeholder={t('workflow.tinExample')} className="w-full p-2 border border-slate-300 rounded font-mono" value={legalForm.tin_number} onChange={e => setLegalForm({...legalForm, tin_number: e.target.value})} required /></div>
                 </div>
               </div>
 
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
-                <div className="border border-blue-400 bg-blue-50/80 px-2 py-0.5 rounded inline-block"><h4 className="text-[11px] font-bold text-blue-900">Representative</h4></div>
+                <div className="border border-blue-400 bg-blue-50/80 px-2 py-0.5 rounded inline-block"><h4 className="text-[11px] font-bold text-blue-900">{t('workflow.representative')}</h4></div>
                 <div className="grid grid-cols-3 gap-3">
-                  <div><label className="font-semibold text-slate-700 block mb-1">First Name:<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={legalForm.rep_first_name} onChange={e => setLegalForm({...legalForm, rep_first_name: e.target.value})} required /></div>
-                  <div><label className="font-semibold text-slate-700 block mb-1">Father Name:<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={legalForm.rep_father_name} onChange={e => setLegalForm({...legalForm, rep_father_name: e.target.value})} required /></div>
-                  <div><label className="font-semibold text-slate-700 block mb-1">Grand Father Name:<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={legalForm.rep_grandfather_name} onChange={e => setLegalForm({...legalForm, rep_grandfather_name: e.target.value})} required /></div>
+                  <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.firstName')}<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={legalForm.rep_first_name} onChange={e => setLegalForm({...legalForm, rep_first_name: e.target.value})} required /></div>
+                  <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.fatherName')}<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={legalForm.rep_father_name} onChange={e => setLegalForm({...legalForm, rep_father_name: e.target.value})} required /></div>
+                  <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.grandfatherName')}<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={legalForm.rep_grandfather_name} onChange={e => setLegalForm({...legalForm, rep_grandfather_name: e.target.value})} required /></div>
                 </div>
                 <div className="grid grid-cols-3 gap-3">
-                  <div><label className="font-semibold text-slate-700 block mb-1">Gender:<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={legalForm.rep_gender} onChange={e => setLegalForm({...legalForm, rep_gender: e.target.value})}><option value="M">Male</option><option value="F">Female</option></select></div>
-                  <div><label className="font-semibold text-slate-700 block mb-1">Personal Id Type:<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={legalForm.rep_personal_id_type} onChange={e => setLegalForm({...legalForm, rep_personal_id_type: e.target.value})}><option value="Kebele ID">Kebele ID</option><option value="National ID">National ID</option><option value="Passport">Passport</option><option value="Driving License">Driving License</option></select></div>
-                  <div><label className="font-semibold text-slate-700 block mb-1">Personal ID:<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={legalForm.rep_personal_id} onChange={e => setLegalForm({...legalForm, rep_personal_id: e.target.value})} required /></div>
+                  <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.gender')}<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={legalForm.rep_gender} onChange={e => setLegalForm({...legalForm, rep_gender: e.target.value})}><option value="M">{t('workflow.genders.Male')}</option><option value="F">{t('workflow.genders.Female')}</option></select></div>
+                  <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.personalIdType')}<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={legalForm.rep_personal_id_type} onChange={e => setLegalForm({...legalForm, rep_personal_id_type: e.target.value})}>{['Kebele ID', 'National ID', 'Passport', 'Driving License'].map(idType => <option key={idType} value={idType}>{t(`workflow.personalIdTypes.${idType}`)}</option>)}</select></div>
+                  <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.personalId')}<span className="text-rose-500">*</span></label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={legalForm.rep_personal_id} onChange={e => setLegalForm({...legalForm, rep_personal_id: e.target.value})} required /></div>
                 </div>
               </div>
             </div>
@@ -1865,57 +1877,57 @@ function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
             <div className="space-y-3">
               <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-lg">
                 <div className="flex items-center gap-4">
-                  <span className="font-bold text-slate-800">Tutor:</span>
-                  <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700"><input type="radio" name="grouptutor" checked={isUnderTutorship} onChange={() => setIsUnderTutorship(true)} /> Yes</label>
-                  <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700"><input type="radio" name="grouptutor" checked={!isUnderTutorship} onChange={() => setIsUnderTutorship(false)} /> No</label>
+                  <span className="font-bold text-slate-800">{t('workflow.tutorLabel')}</span>
+                  <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700"><input type="radio" name="grouptutor" checked={isUnderTutorship} onChange={() => setIsUnderTutorship(true)} /> {t('workflow.commonYes')}</label>
+                  <label className="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700"><input type="radio" name="grouptutor" checked={!isUnderTutorship} onChange={() => setIsUnderTutorship(false)} /> {t('workflow.commonNo')}</label>
                 </div>
                 {isUnderTutorship && (
-                  <div className="mt-2.5"><label className="font-bold text-blue-900 block mb-1">Tutor Information:<span className="text-rose-500">*</span></label><input type="text" placeholder="Tutor name..." value={tutorName} onChange={e => setTutorName(e.target.value)} className="w-full p-2 border border-blue-300 rounded bg-white" required /></div>
+                  <div className="mt-2.5"><label className="font-bold text-blue-900 block mb-1">{t('workflow.tutorInformation')}<span className="text-rose-500">*</span></label><input type="text" placeholder={t('workflow.tutorNamePlaceholder')} value={tutorName} onChange={e => setTutorName(e.target.value)} className="w-full p-2 border border-blue-300 rounded bg-white" required /></div>
                 )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div><label className="font-semibold text-slate-700 block mb-1">Group party name:<span className="text-rose-500">*</span></label><input type="text" placeholder="e.g. Kebede Family Heirs" className="w-full p-2 border border-slate-300 rounded" value={groupForm.group_party_name} onChange={e => setGroupForm({...groupForm, group_party_name: e.target.value})} required /></div>
-                <div><label className="font-semibold text-slate-700 block mb-1">Group party typ:<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={groupForm.group_party_type} onChange={e => setGroupForm({...groupForm, group_party_type: e.target.value})}><option value="Family">Family</option><option value="Association">Association</option><option value="Joint Ownership">Joint Ownership</option><option value="Heirs">Heirs / Successors</option><option value="Other">Other</option></select></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.groupPartyNameLabel')}<span className="text-rose-500">*</span></label><input type="text" placeholder={t('workflow.groupNamePlaceholder')} className="w-full p-2 border border-slate-300 rounded" value={groupForm.group_party_name} onChange={e => setGroupForm({...groupForm, group_party_name: e.target.value})} required /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.groupPartyTypeLabel')}<span className="text-rose-500">*</span></label><select className="w-full p-2 border border-slate-300 rounded" value={groupForm.group_party_type} onChange={e => setGroupForm({...groupForm, group_party_type: e.target.value})}>{['Family', 'Association', 'Joint Ownership', 'Heirs', 'Other'].map(type => <option key={type} value={type}>{t(`workflow.groupPartyTypes.${type}`)}</option>)}</select></div>
               </div>
 
               <div className="pt-2">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="font-bold text-slate-700">Group Members ({members.length})</span>
-                  <button type="button" onClick={() => setShowMemberForm(true)} className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold text-[11px] flex items-center gap-1 shadow-sm"><Plus className="w-3 h-3" /> Add Member</button>
+                  <span className="font-bold text-slate-700">{t('workflow.groupMembersCount', { count: members.length })}</span>
+                  <button type="button" onClick={() => setShowMemberForm(true)} className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold text-[11px] flex items-center gap-1 shadow-sm"><Plus className="w-3 h-3" /> {t('workflow.addMember')}</button>
                 </div>
 
                 {showMemberForm && (
                   <div className="p-3 bg-slate-100 rounded-lg border border-slate-300 mb-3 space-y-2">
-                    <h5 className="font-bold text-slate-800 text-[11px]">New Member Details</h5>
+                    <h5 className="font-bold text-slate-800 text-[11px]">{t('workflow.newMemberDetails')}</h5>
                     <div className="grid grid-cols-3 gap-2">
-                      <input type="text" placeholder="First Name *" value={memberInput.first_name} onChange={e => setMemberInput({...memberInput, first_name: e.target.value})} className="p-1.5 border border-slate-300 rounded" />
-                      <input type="text" placeholder="Father Name *" value={memberInput.father_name} onChange={e => setMemberInput({...memberInput, father_name: e.target.value})} className="p-1.5 border border-slate-300 rounded" />
-                      <input type="text" placeholder="Grand Father Name" value={memberInput.grandfather_name} onChange={e => setMemberInput({...memberInput, grandfather_name: e.target.value})} className="p-1.5 border border-slate-300 rounded" />
+                      <input type="text" placeholder={t('workflow.firstNameRequired')} value={memberInput.first_name} onChange={e => setMemberInput({...memberInput, first_name: e.target.value})} className="p-1.5 border border-slate-300 rounded" />
+                      <input type="text" placeholder={t('workflow.fatherNameRequired')} value={memberInput.father_name} onChange={e => setMemberInput({...memberInput, father_name: e.target.value})} className="p-1.5 border border-slate-300 rounded" />
+                      <input type="text" placeholder={t('workflow.grandfatherName')} value={memberInput.grandfather_name} onChange={e => setMemberInput({...memberInput, grandfather_name: e.target.value})} className="p-1.5 border border-slate-300 rounded" />
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <select value={memberInput.sex} onChange={e => setMemberInput({...memberInput, sex: e.target.value})} className="p-1.5 border border-slate-300 rounded"><option value="M">Male</option><option value="F">Female</option></select>
-                      <input type="text" placeholder="Share % (e.g. 50)" value={memberInput.share_percentage} onChange={e => setMemberInput({...memberInput, share_percentage: e.target.value})} className="p-1.5 border border-slate-300 rounded" />
-                      <input type="text" placeholder="National ID" value={memberInput.national_id} onChange={e => setMemberInput({...memberInput, national_id: e.target.value})} className="p-1.5 border border-slate-300 rounded" />
+                      <select value={memberInput.sex} onChange={e => setMemberInput({...memberInput, sex: e.target.value})} className="p-1.5 border border-slate-300 rounded"><option value="M">{t('workflow.genders.Male')}</option><option value="F">{t('workflow.genders.Female')}</option></select>
+                      <input type="text" placeholder={t('workflow.sharePercentPlaceholder')} value={memberInput.share_percentage} onChange={e => setMemberInput({...memberInput, share_percentage: e.target.value})} className="p-1.5 border border-slate-300 rounded" />
+                      <input type="text" placeholder={t('workflow.nationalIdPlaceholder')} value={memberInput.national_id} onChange={e => setMemberInput({...memberInput, national_id: e.target.value})} className="p-1.5 border border-slate-300 rounded" />
                     </div>
                     <div className="flex justify-end gap-2 pt-1">
-                      <button type="button" onClick={() => setShowMemberForm(false)} className="px-2 py-1 bg-slate-200 rounded font-semibold">Cancel</button>
-                      <button type="button" onClick={handleAddMember} className="px-3 py-1 bg-emerald-600 text-white rounded font-bold">Add</button>
+                      <button type="button" onClick={() => setShowMemberForm(false)} className="px-2 py-1 bg-slate-200 rounded font-semibold">{t('workflow.cancel')}</button>
+                      <button type="button" onClick={handleAddMember} className="px-3 py-1 bg-emerald-600 text-white rounded font-bold">{t('workflow.add')}</button>
                     </div>
                   </div>
                 )}
 
                 <div className="border border-slate-200 rounded overflow-hidden">
                   <table className="w-full text-left text-[11px]">
-                    <thead><tr className="bg-slate-200/80 text-slate-700 font-bold"><th className="p-2 w-8">No</th><th className="p-2">Party Type</th><th className="p-2">Holder Name</th><th className="p-2">Share %</th><th className="p-2 text-center w-14">Delete</th></tr></thead>
+                    <thead><tr className="bg-slate-200/80 text-slate-700 font-bold"><th className="p-2 w-8">{t('workflow.numberHeading')}</th><th className="p-2">{t('workflow.partyType')}</th><th className="p-2">{t('workflow.holderName')}</th><th className="p-2">{t('workflow.sharePercent')}</th><th className="p-2 text-center w-14">{t('workflow.delete')}</th></tr></thead>
                     <tbody>
                       {members.length === 0 ? (
-                        <tr><td colSpan="5" className="p-3 text-center text-slate-400">No members added yet. Click "+ Add Member" above.</td></tr>
+                        <tr><td colSpan="5" className="p-3 text-center text-slate-400">{t('workflow.noMembersAdded')}</td></tr>
                       ) : (
                         members.map((m, idx) => (
                           <tr key={idx} className="border-t border-slate-100 hover:bg-slate-50">
                             <td className="p-2">{idx + 1}</td>
-                            <td className="p-2 font-medium">Natural Person</td>
+                            <td className="p-2 font-medium">{t('workflow.naturalPerson')}</td>
                             <td className="p-2 font-bold">{[m.first_name, m.father_name, m.grandfather_name].filter(Boolean).join(' ')}</td>
                             <td className="p-2 font-mono">{m.share_percentage ? `${m.share_percentage}%` : '—'}</td>
                             <td className="p-2 text-center">
@@ -1932,9 +1944,9 @@ function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
           )}
 
           <div className="flex items-center justify-between pt-3 border-t border-slate-200">
-            <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded">Cancel</button>
+            <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded">{t('workflow.cancel')}</button>
             <button type="submit" disabled={saving} className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded flex items-center gap-1.5 shadow-sm">
-              <Save className="w-4 h-4" /> {saving ? 'Saving...' : (isEditing ? 'Update' : 'Save')}
+              <Save className="w-4 h-4" /> {saving ? t('workflow.saving') : (isEditing ? t('workflow.update') : t('workflow.save'))}
             </button>
           </div>
         </form>
@@ -1948,7 +1960,7 @@ function ComprehensivePartyModal({ txn, initialParty, onClose, onSaved }) {
 // ═════════════════════════════════════════════════════════════════════════════
 // 2. RIGHT MODAL: Matching Screenshot 'Add Right Information Lease'
 // ═════════════════════════════════════════════════════════════════════════════
-function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
+function RightModalMatching({ txn, initialRight, onClose, onSaved, t }) {
   const isEditing = Boolean(initialRight && initialRight.id);
 
   let existingMeta = {};
@@ -1979,10 +1991,10 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
 
   // Modal Title matching Screenshot (Add Right Information Lease / OldPossession)
   const modalTitle = isEditing
-    ? 'Modify Right Information'
+    ? t('workflow.modifyRightInformation')
     : form.right_type === 'OLD_POSSESSION'
-      ? 'Add Right Information OldPossession'
-      : 'Add Right Information Lease';
+      ? t('workflow.addRightInformationOld')
+      : t('workflow.addRightInformationLease');
 
   const handleReset = () => {
     setForm({
@@ -2000,7 +2012,7 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!window.confirm('Are you sure you want to save this right information?')) return;
+    if (!window.confirm(t('workflow.saveRightConfirm'))) return;
     setSaving(true);
     try {
       const meta = {
@@ -2028,15 +2040,15 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
 
       if (isEditing) {
         await API.put(`/rrr/rights/${initialRight.id}`, payload);
-        toast.success('✅ Right information modified successfully');
+        toast.success(`✅ ${t('workflow.rightModified')}`);
       } else {
         await API.post('/rrr/rights', payload);
-        toast.success('✅ Right information registered successfully');
+        toast.success(`✅ ${t('workflow.rightRegistered')}`);
       }
       onSaved();
     } catch (err) {
       console.error('Save right error:', err);
-      toast.error(err.response?.data?.message || 'Failed to save right information');
+      toast.error(err.response?.data?.message || t('workflow.failedSaveRight'));
     } finally {
       setSaving(false);
     }
@@ -2060,13 +2072,13 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
         <form onSubmit={handleSubmit} className="p-6 text-xs space-y-4">
           <div className="p-4 bg-slate-50/70 border border-slate-200 rounded-lg space-y-3">
             <h4 className="text-[12px] font-bold text-slate-800 border-b border-slate-200/80 pb-1.5">
-              Right Information
+              {t('workflow.rightInformation')}
             </h4>
 
             {/* Right Type Selector */}
             <div className="grid grid-cols-3 items-center gap-3">
               <label className="font-semibold text-slate-700 text-right">
-                Right Type:<span className="text-rose-500">*</span>
+                {t('workflow.rightType')}<span className="text-rose-500">*</span>
               </label>
               <div className="col-span-2">
                 <select
@@ -2074,8 +2086,8 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
                   onChange={e => setForm({...form, right_type: e.target.value})}
                   className="w-full p-2 border border-slate-300 rounded bg-white font-medium"
                 >
-                  {RIGHT_TYPES.map(t => (
-                    <option key={t.value} value={t.value}>{t.label}</option>
+                  {RIGHT_TYPES.map(option => (
+                    <option key={option.value} value={option.value}>{t(`workflow.rightTypes.${option.value}`)}</option>
                   ))}
                 </select>
               </div>
@@ -2084,7 +2096,7 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
             {/* Acquisition Type Dropdown */}
             <div className="grid grid-cols-3 items-center gap-3">
               <label className="font-semibold text-slate-700 text-right">
-                Acquisition Type:<span className="text-rose-500">*</span>
+                {t('workflow.acquisitionType')}<span className="text-rose-500">*</span>
               </label>
               <div className="col-span-2">
                 <select
@@ -2092,8 +2104,8 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
                   onChange={e => setForm({...form, acquisition_type: e.target.value})}
                   className="w-full p-2 border border-slate-300 rounded bg-white font-medium"
                 >
-                  {ACQUISITION_TYPES.map(t => (
-                    <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
+                  {ACQUISITION_TYPES.map(option => (
+                    <option key={option} value={option}>{t(`workflow.acquisitionTypes.${option}`)}</option>
                   ))}
                 </select>
               </div>
@@ -2104,12 +2116,12 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
               <>
                 <div className="grid grid-cols-3 items-center gap-3">
                   <label className="font-semibold text-slate-700 text-right">
-                    Lease Payment:<span className="text-rose-500">*</span>
+                    {t('workflow.leasePayment')}<span className="text-rose-500">*</span>
                   </label>
                   <div className="col-span-2">
                     <input
                       type="text"
-                      placeholder="e.g. 500,000.00"
+                      placeholder={t('workflow.leasePaymentExample')}
                       value={form.lease_payment}
                       onChange={e => setForm({...form, lease_payment: e.target.value})}
                       className="w-full p-2 border border-slate-300 rounded font-mono"
@@ -2120,12 +2132,12 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
 
                 <div className="grid grid-cols-3 items-center gap-3">
                   <label className="font-semibold text-slate-700 text-right">
-                    Down Payment:<span className="text-rose-500">*</span>
+                    {t('workflow.downPayment')}<span className="text-rose-500">*</span>
                   </label>
                   <div className="col-span-2">
                     <input
                       type="text"
-                      placeholder="e.g. 50,000.00"
+                      placeholder={t('workflow.downPaymentExample')}
                       value={form.down_payment}
                       onChange={e => setForm({...form, down_payment: e.target.value})}
                       className="w-full p-2 border border-slate-300 rounded font-mono"
@@ -2139,12 +2151,12 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
             {/* Annual Payment (with exact Yellow Highlight matching Screenshot) */}
             <div className="grid grid-cols-3 items-center gap-3">
               <label className="font-semibold text-slate-700 text-right">
-                Annual Payment:<span className="text-rose-500">*</span>
+                {t('workflow.annualPayment')}<span className="text-rose-500">*</span>
               </label>
               <div className="col-span-2">
                 <input
                   type="text"
-                  placeholder="e.g. 500.00"
+                  placeholder={t('workflow.annualPaymentExample')}
                   value={form.annual_payment}
                   onChange={e => setForm({...form, annual_payment: e.target.value})}
                   className="w-full p-2 border border-amber-300 rounded font-mono font-bold bg-[#fef9c3] text-slate-900 focus:bg-white transition-colors"
@@ -2156,12 +2168,12 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
             {isLeaseType && (
               <div className="grid grid-cols-3 items-center gap-3">
                 <label className="font-semibold text-slate-700 text-right">
-                  Payment/m²:<span className="text-rose-500">*</span>
+                  {t('workflow.paymentPerSqm')}<span className="text-rose-500">*</span>
                 </label>
                 <div className="col-span-2">
                   <input
                     type="text"
-                    placeholder="e.g. 200.00"
+                    placeholder={t('workflow.paymentPerSqmExample')}
                     value={form.payment_per_sqm}
                     onChange={e => setForm({...form, payment_per_sqm: e.target.value})}
                     className="w-full p-2 border border-slate-300 rounded font-mono"
@@ -2174,7 +2186,7 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
             {/* Begin Life Span */}
             <div className="grid grid-cols-3 items-center gap-3">
               <label className="font-semibold text-slate-700 text-right">
-                Begin Life Span:<span className="text-rose-500">*</span>
+                {t('workflow.beginLifeSpan')}<span className="text-rose-500">*</span>
               </label>
               <div className="col-span-2">
                 <input
@@ -2190,7 +2202,7 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
             {/* End Life Span */}
             <div className="grid grid-cols-3 items-center gap-3">
               <label className="font-semibold text-slate-700 text-right">
-                End Life Span:<span className="text-rose-500">*</span>
+                {t('workflow.endLifeSpan')}<span className="text-rose-500">*</span>
               </label>
               <div className="col-span-2">
                 <input
@@ -2207,7 +2219,7 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
             {isLeaseType && (
               <div className="grid grid-cols-3 items-center gap-3">
                 <label className="font-semibold text-slate-700 text-right">
-                  Lease Payment End Date:<span className="text-rose-500">*</span>
+                  {t('workflow.leasePaymentEndDate')}<span className="text-rose-500">*</span>
                 </label>
                 <div className="col-span-2">
                   <input
@@ -2228,13 +2240,13 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
               type="submit"
               disabled={saving}
               className="px-6 py-2 bg-[#2563eb] hover:bg-blue-700 text-white font-bold rounded text-xs flex items-center gap-1.5 shadow-sm">
-              <Save className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save'}
+              <Save className="w-3.5 h-3.5" /> {saving ? t('workflow.saving') : t('workflow.save')}
             </button>
             <button
               type="button"
               onClick={handleReset}
               className="px-6 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded text-xs flex items-center gap-1.5">
-              <RotateCcw className="w-3.5 h-3.5" /> Reset
+              <RotateCcw className="w-3.5 h-3.5" /> {t('workflow.reset')}
             </button>
           </div>
         </form>
@@ -2247,7 +2259,7 @@ function RightModalMatching({ txn, initialRight, onClose, onSaved }) {
 // ═════════════════════════════════════════════════════════════════════════════
 // 3. MORTGAGE MODAL: Matching Screenshot 4 (Add) & Screenshot 5 (Modify)
 // ═════════════════════════════════════════════════════════════════════════════
-function ComprehensiveMortgageModal({ txn, initialMortgage, onClose, onSaved }) {
+function ComprehensiveMortgageModal({ txn, initialMortgage, onClose, onSaved, t }) {
   const isEditing = Boolean(initialMortgage && initialMortgage.id);
   const defaultHolder = txn.applicant_name ? `${txn.applicant_name} (Lease)` : 'Solomon Kabede (Lease)';
 
@@ -2284,10 +2296,10 @@ function ComprehensiveMortgageModal({ txn, initialMortgage, onClose, onSaved }) 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.institution_name || !form.amount || !form.letter_number) {
-      toast.error('Institution Name, Amount, and Letter Number are required');
+      toast.error(t('workflow.mortgageInfoRequired'));
       return;
     }
-    if (!window.confirm('Save mortgage information?')) return;
+    if (!window.confirm(t('workflow.saveMortgageConfirm'))) return;
 
     setSaving(true);
     try {
@@ -2323,14 +2335,14 @@ function ComprehensiveMortgageModal({ txn, initialMortgage, onClose, onSaved }) 
 
       if (isEditing) {
         await API.put(`/mortgages/${initialMortgage.id}`, payload);
-        toast.success('✅ Mortgage modified successfully');
+        toast.success(`✅ ${t('workflow.mortgageModified')}`);
       } else {
         await API.post('/mortgages', payload);
-        toast.success('✅ Mortgage registered successfully');
+        toast.success(`✅ ${t('workflow.mortgageRegistered')}`);
       }
       onSaved();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to save mortgage information');
+      toast.error(err.response?.data?.message || t('workflow.failedSaveMortgage'));
     } finally {
       setSaving(false);
     }
@@ -2342,7 +2354,7 @@ function ComprehensiveMortgageModal({ txn, initialMortgage, onClose, onSaved }) 
         <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl">
           <div className="border border-blue-400 bg-blue-50/80 px-3 py-1 rounded">
             <h3 className="font-bold text-xs text-blue-950">
-              {isEditing ? 'Modify Mortgage Information' : 'Add Mortgage Information'}
+              {isEditing ? t('workflow.modifyMortgageInformation') : t('workflow.addMortgageInformation')}
             </h3>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
@@ -2353,60 +2365,60 @@ function ComprehensiveMortgageModal({ txn, initialMortgage, onClose, onSaved }) 
             {/* Left Column */}
             <div className="space-y-4">
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
-                <h4 className="text-[11px] font-bold text-slate-800">Mortgage Information</h4>
+                <h4 className="text-[11px] font-bold text-slate-800">{t('workflow.mortgageInformation')}</h4>
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Right Holder:</label>
+                  <label className="font-semibold text-slate-700 block mb-1">{t('workflow.rightHolder')}</label>
                   <input type="text" className="w-full p-2 border border-slate-300 rounded bg-slate-100 font-medium" value={form.right_holder} onChange={e => setForm({...form, right_holder: e.target.value})} />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">Amount:*</label>
+                    <label className="font-semibold text-slate-700 block mb-1">{t('workflow.amount')}:*</label>
                     <input type="number" step="0.01" className="w-full p-2 border border-slate-300 rounded font-mono" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} required />
                   </div>
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">Interest Rate %:*</label>
+                    <label className="font-semibold text-slate-700 block mb-1">{t('workflow.interestRate')}:*</label>
                     <input type="number" step="0.01" className="w-full p-2 border border-slate-300 rounded" value={form.interest_rate} onChange={e => setForm({...form, interest_rate: e.target.value})} />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">Rank:*</label>
+                    <label className="font-semibold text-slate-700 block mb-1">{t('workflow.rank')}:*</label>
                     <select className="w-full p-2 border border-slate-300 rounded" value={form.rank} onChange={e => setForm({...form, rank: e.target.value})}>
                       <option value="1">1</option><option value="2">2</option><option value="3">3</option>
                     </select>
                   </div>
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">Letter Number:*</label>
+                    <label className="font-semibold text-slate-700 block mb-1">{t('workflow.letterNumber')}:*</label>
                     <input type="text" className="w-full p-2 border border-slate-300 rounded font-mono" value={form.letter_number} onChange={e => setForm({...form, letter_number: e.target.value})} required />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">Begin Loan Period:*</label>
+                    <label className="font-semibold text-slate-700 block mb-1">{t('workflow.beginLoanPeriod')}:*</label>
                     <input type="date" className="w-full p-2 border border-slate-300 rounded" value={form.begin_loan_period} onChange={e => setForm({...form, begin_loan_period: e.target.value})} required />
                   </div>
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">End Loan Period:*</label>
+                    <label className="font-semibold text-slate-700 block mb-1">{t('workflow.endLoanPeriod')}:*</label>
                     <input type="date" className="w-full p-2 border border-slate-300 rounded" value={form.end_loan_period} onChange={e => setForm({...form, end_loan_period: e.target.value})} required />
                   </div>
                 </div>
               </div>
 
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
-                <h4 className="text-[11px] font-bold text-slate-800">Basic Information</h4>
+                <h4 className="text-[11px] font-bold text-slate-800">{t('workflow.basicInformation')}</h4>
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Institution Name:*</label>
+                  <label className="font-semibold text-slate-700 block mb-1">{t('workflow.institutionNameLabel')}*</label>
                   <input type="text" className="w-full p-2 border border-slate-300 rounded font-bold" value={form.institution_name} onChange={e => setForm({...form, institution_name: e.target.value})} required />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">Legal Party Type:*</label>
+                    <label className="font-semibold text-slate-700 block mb-1">{t('workflow.legalPartyTypeLabel')}*</label>
                     <select className="w-full p-2 border border-slate-300 rounded" value={form.legal_party_type} onChange={e => setForm({...form, legal_party_type: e.target.value})}>
-                      <option value="Bank">Bank</option><option value="Microfinance">Microfinance</option><option value="Private Lender">Private Lender</option><option value="Other">Other</option>
+                      {['Bank', 'Microfinance', 'Private Lender', 'Other'].map(type => <option key={type} value={type}>{t(`workflow.legalPartyTypes.${type}`)}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">Tin Number:*</label>
+                    <label className="font-semibold text-slate-700 block mb-1">{t('workflow.tinNumber')}*</label>
                     <input type="text" className="w-full p-2 border border-slate-300 rounded font-mono" value={form.tin_number} onChange={e => setForm({...form, tin_number: e.target.value})} />
                   </div>
                 </div>
@@ -2415,53 +2427,53 @@ function ComprehensiveMortgageModal({ txn, initialMortgage, onClose, onSaved }) 
 
             {/* Right Column: Address Information matching Screenshot 5 */}
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
-              <h4 className="text-[11px] font-bold text-slate-800">Address Information</h4>
+              <h4 className="text-[11px] font-bold text-slate-800">{t('workflow.addressInformation')}</h4>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <span className="font-semibold text-slate-700 block mb-1">Region:</span>
+                  <span className="font-semibold text-slate-700 block mb-1">{t('workflow.region')}</span>
                   <p className="w-full p-2 border border-slate-300 rounded bg-slate-100">{REGISTRY_REGION}</p>
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Zone:*</label>
+                  <label className="font-semibold text-slate-700 block mb-1">{t('workflow.zone')}</label>
                   <input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.zone} onChange={e => setForm({...form, zone: e.target.value})} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <span className="font-semibold text-slate-700 block mb-1">City:</span>
+                  <span className="font-semibold text-slate-700 block mb-1">{t('workflow.city')}</span>
                   <p className="w-full p-2 border border-slate-300 rounded bg-slate-100">{REGISTRY_CITY}</p>
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Sub City:</label>
+                  <label className="font-semibold text-slate-700 block mb-1">{t('workflow.subCity')}</label>
                   <input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.sub_city} onChange={e => setForm({...form, sub_city: e.target.value})} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Woreda:</label>
+                  <label className="font-semibold text-slate-700 block mb-1">{t('workflow.woreda')}</label>
                   <input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.woreda} onChange={e => setForm({...form, woreda: e.target.value})} />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Kebele:</label>
+                  <label className="font-semibold text-slate-700 block mb-1">{t('workflow.kebele')}</label>
                   <input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.kebele} onChange={e => setForm({...form, kebele: e.target.value})} />
                 </div>
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Street Name:</label>
+                <label className="font-semibold text-slate-700 block mb-1">{t('workflow.streetName')}</label>
                 <input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.street_name} onChange={e => setForm({...form, street_name: e.target.value})} />
               </div>
               <div className="grid grid-cols-3 gap-2.5">
-                <div><label className="font-semibold text-slate-700 block mb-1">Street Number:</label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.street_number} onChange={e => setForm({...form, street_number: e.target.value})} /></div>
-                <div><label className="font-semibold text-slate-700 block mb-1">House Number:</label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.house_number} onChange={e => setForm({...form, house_number: e.target.value})} /></div>
-                <div><label className="font-semibold text-slate-700 block mb-1">P.O.BOX:</label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.po_box} onChange={e => setForm({...form, po_box: e.target.value})} /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.streetNumber')}</label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.street_number} onChange={e => setForm({...form, street_number: e.target.value})} /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.houseNumber')}</label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.house_number} onChange={e => setForm({...form, house_number: e.target.value})} /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.poBox')}</label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.po_box} onChange={e => setForm({...form, po_box: e.target.value})} /></div>
               </div>
             </div>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
-            <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-100 rounded font-bold">Cancel</button>
+            <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-100 rounded font-bold">{t('workflow.cancel')}</button>
             <button type="submit" disabled={saving} className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold flex items-center gap-1.5 shadow-sm">
-              <Save className="w-4 h-4" /> {saving ? 'Saving...' : 'Save'}
+              <Save className="w-4 h-4" /> {saving ? t('workflow.saving') : t('workflow.save')}
             </button>
           </div>
         </form>
@@ -2474,7 +2486,7 @@ function ComprehensiveMortgageModal({ txn, initialMortgage, onClose, onSaved }) 
 // ═════════════════════════════════════════════════════════════════════════════
 // 4. MORTGAGE RELEASE MODAL: Matching Screenshot 5 (Release)
 // ═════════════════════════════════════════════════════════════════════════════
-function MortgageReleaseModal({ mortgage, onClose, onSaved }) {
+function MortgageReleaseModal({ mortgage, onClose, onSaved, t }) {
   let meta = {};
   if (mortgage.description) {
     try { if (mortgage.description.startsWith('{')) meta = JSON.parse(mortgage.description); } catch(e){}
@@ -2487,20 +2499,20 @@ function MortgageReleaseModal({ mortgage, onClose, onSaved }) {
   const handleRelease = async (e) => {
     e.preventDefault();
     if (!letterNumber) {
-      toast.error('Release letter number is required');
+      toast.error(t('workflow.releaseLetterNumberRequired'));
       return;
     }
-    if (!window.confirm('Are you sure you want to release and cancel this mortgage?')) return;
+    if (!window.confirm(t('workflow.releaseMortgageConfirm'))) return;
 
     setSaving(true);
     try {
       await API.post(`/mortgages/${mortgage.id}/cancel`, {
         cancellation_reference: `Letter: ${letterNumber} (Date: ${releaseDate})`
       });
-      toast.success('✅ Mortgage released and cancelled successfully');
+      toast.success(`✅ ${t('workflow.mortgageReleased')}`);
       onSaved();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to cancel mortgage');
+      toast.error(err.response?.data?.message || t('workflow.failedCancelMortgage'));
     } finally {
       setSaving(false);
     }
@@ -2511,7 +2523,7 @@ function MortgageReleaseModal({ mortgage, onClose, onSaved }) {
       <div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl">
           <div className="border border-blue-400 bg-blue-50/80 px-3 py-1 rounded">
-            <h3 className="font-bold text-xs text-blue-950">Mortgage Cancellation / Release</h3>
+            <h3 className="font-bold text-xs text-blue-950">{t('workflow.mortgageCancellationRelease')}</h3>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
         </div>
@@ -2520,49 +2532,49 @@ function MortgageReleaseModal({ mortgage, onClose, onSaved }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div className="space-y-4">
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
-                <h4 className="text-[11px] font-bold text-slate-800">Mortgage Information</h4>
+                <h4 className="text-[11px] font-bold text-slate-800">{t('workflow.mortgageInformation')}</h4>
                 <div>
-                  <span className="font-semibold text-slate-600 block">Right Holder:</span>
+                  <span className="font-semibold text-slate-600 block">{t('workflow.rightHolder')}</span>
                   <span className="font-bold text-slate-800">{meta.right_holder || 'Ayale Kebede (Lease)'}</span>
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Letter Number:<span className="text-rose-500">*</span></label>
-                  <input type="text" placeholder="Cancellation letter number..." value={letterNumber} onChange={e => setLetterNumber(e.target.value)} className="w-full p-2 border border-slate-300 rounded font-mono" required />
+                  <label className="font-semibold text-slate-700 block mb-1">{t('workflow.letterNumber')}<span className="text-rose-500">*</span></label>
+                  <input type="text" placeholder={t('workflow.cancellationLetterNumberPlaceholder')} value={letterNumber} onChange={e => setLetterNumber(e.target.value)} className="w-full p-2 border border-slate-300 rounded font-mono" required />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Release Date:<span className="text-rose-500">*</span></label>
+                  <label className="font-semibold text-slate-700 block mb-1">{t('workflow.releaseDate')}<span className="text-rose-500">*</span></label>
                   <input type="date" value={releaseDate} onChange={e => setReleaseDate(e.target.value)} className="w-full p-2 border border-slate-300 rounded" required />
                 </div>
               </div>
 
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-                <h4 className="text-[11px] font-bold text-slate-800">Basic Information</h4>
-                <div><span className="text-slate-500 block">Institution Name:</span><span className="font-bold text-slate-800">{mortgage.mortgagee_name}</span></div>
-                <div><span className="text-slate-500 block">Legal Party Type:</span><span className="font-medium text-slate-700">{mortgage.mortgagee_type || 'Bank'}</span></div>
-                <div><span className="text-slate-500 block">Tin Number:</span><span className="font-mono text-slate-700">{meta.tin_number || '—'}</span></div>
+                <h4 className="text-[11px] font-bold text-slate-800">{t('workflow.basicInformation')}</h4>
+                <div><span className="text-slate-500 block">{t('workflow.institutionNameLabel')}</span><span className="font-bold text-slate-800">{mortgage.mortgagee_name}</span></div>
+                <div><span className="text-slate-500 block">{t('workflow.legalPartyTypeLabel')}</span><span className="font-medium text-slate-700">{mortgage.mortgagee_type ? t(`workflow.legalPartyTypes.${mortgage.mortgagee_type}`) : t('workflow.legalPartyTypes.Bank')}</span></div>
+                <div><span className="text-slate-500 block">{t('workflow.tinNumber')}</span><span className="font-mono text-slate-700">{meta.tin_number || '—'}</span></div>
               </div>
             </div>
 
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-              <h4 className="text-[11px] font-bold text-slate-800">Address Information</h4>
+              <h4 className="text-[11px] font-bold text-slate-800">{t('workflow.addressInformation')}</h4>
               <div className="grid grid-cols-2 gap-2 text-slate-700">
-                <div><span className="text-slate-500 block">Region:</span> {REGISTRY_REGION}</div>
-                <div><span className="text-slate-500 block">Zone:</span> {meta.zone || 'South Wollo'}</div>
-                <div><span className="text-slate-500 block">City:</span> {REGISTRY_CITY}</div>
-                <div><span className="text-slate-500 block">Sub-City:</span> {meta.sub_city || '—'}</div>
-                <div><span className="text-slate-500 block">Woreda:</span> {meta.woreda || '—'}</div>
-                <div><span className="text-slate-500 block">Kebele:</span> {meta.kebele || '—'}</div>
-                <div><span className="text-slate-500 block">Street:</span> {meta.street_name || '—'}</div>
-                <div><span className="text-slate-500 block">House #:</span> {meta.house_number || '—'}</div>
-                <div><span className="text-slate-500 block">P.O.BOX:</span> {meta.po_box || '—'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.region')}</span> {REGISTRY_REGION}</div>
+                <div><span className="text-slate-500 block">{t('workflow.zone')}</span> {meta.zone || 'South Wollo'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.city')}</span> {REGISTRY_CITY}</div>
+                <div><span className="text-slate-500 block">{t('workflow.subCity')}</span> {meta.sub_city || '—'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.woreda')}</span> {meta.woreda || '—'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.kebele')}</span> {meta.kebele || '—'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.streetName')}</span> {meta.street_name || '—'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.houseNumber')}</span> {meta.house_number || '—'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.poBox')}</span> {meta.po_box || '—'}</div>
               </div>
             </div>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
-            <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-100 rounded font-bold">Cancel</button>
+            <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-100 rounded font-bold">{t('workflow.cancel')}</button>
             <button type="submit" disabled={saving} className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded font-bold flex items-center gap-1">
-              <Check className="w-4 h-4" /> {saving ? 'Releasing...' : 'Save'}
+              <Check className="w-4 h-4" /> {saving ? t('workflow.releasing') : t('workflow.save')}
             </button>
           </div>
         </form>
@@ -2575,7 +2587,7 @@ function MortgageReleaseModal({ mortgage, onClose, onSaved }) {
 // ═════════════════════════════════════════════════════════════════════════════
 // 5. COURT INJUNCTION MODAL: Matching Screenshot 1 (Add Court Injunction)
 // ═════════════════════════════════════════════════════════════════════════════
-function CourtInjunctionModalMatching({ txn, initialInjunction, onClose, onSaved }) {
+function CourtInjunctionModalMatching({ txn, initialInjunction, onClose, onSaved, t }) {
   const isEditing = Boolean(initialInjunction && initialInjunction.id);
   const defaultHolder = txn.applicant_name ? `${txn.applicant_name} Lease` : 'Ayele Kebede Lease';
 
@@ -2608,10 +2620,10 @@ function CourtInjunctionModalMatching({ txn, initialInjunction, onClose, onSaved
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.court_name || !form.letter_number) {
-      toast.error('Court Name and Letter Number are required');
+      toast.error(t('workflow.courtNameRequired'));
       return;
     }
-    if (!window.confirm('Save this court injunction?')) return;
+    if (!window.confirm(t('workflow.saveCourtInjunctionConfirm'))) return;
 
     setSaving(true);
     try {
@@ -2642,14 +2654,14 @@ function CourtInjunctionModalMatching({ txn, initialInjunction, onClose, onSaved
 
       if (isEditing) {
         await API.put(`/injunctions/${initialInjunction.id}`, payload);
-        toast.success('✅ Court injunction updated successfully');
+        toast.success(`✅ ${t('workflow.courtInjunctionUpdated')}`);
       } else {
         await API.post('/injunctions', payload);
-        toast.success('✅ Court injunction registered successfully');
+        toast.success(`✅ ${t('workflow.courtInjunctionRegistered')}`);
       }
       onSaved();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to save court injunction');
+      toast.error(err.response?.data?.message || t('workflow.failedSaveCourtInjunction'));
     } finally {
       setSaving(false);
     }
@@ -2660,7 +2672,7 @@ function CourtInjunctionModalMatching({ txn, initialInjunction, onClose, onSaved
       <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl">
           <div className="border border-blue-400 bg-blue-50/80 px-3 py-1 rounded">
-            <h3 className="font-bold text-xs text-blue-950">Add Court Injunction Information</h3>
+            <h3 className="font-bold text-xs text-blue-950">{t('workflow.addCourtInjunctionInformation')}</h3>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
         </div>
@@ -2669,78 +2681,78 @@ function CourtInjunctionModalMatching({ txn, initialInjunction, onClose, onSaved
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Left Column: Court Injunction Information */}
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
-              <h4 className="text-[11px] font-bold text-slate-800">Court Injunction Information</h4>
+              <h4 className="text-[11px] font-bold text-slate-800">{t('workflow.courtInjunctionInformation')}</h4>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Right Holder:</label>
+                <label className="font-semibold text-slate-700 block mb-1">{t('workflow.rightHolder')}</label>
                 <input type="text" className="w-full p-2 border border-slate-300 rounded bg-slate-100 font-medium" value={form.right_holder} onChange={e => setForm({...form, right_holder: e.target.value})} />
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Begin Life Span:*</label>
+                <label className="font-semibold text-slate-700 block mb-1">{t('workflow.beginLifeSpan')}*</label>
                 <input type="date" className="w-full p-2 border border-slate-300 rounded" value={form.begin_life_span} onChange={e => setForm({...form, begin_life_span: e.target.value})} required />
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Court Name:*</label>
-                <input type="text" placeholder="e.g. Ledeta Kefetegna Court" className="w-full p-2 border border-slate-300 rounded font-bold" value={form.court_name} onChange={e => setForm({...form, court_name: e.target.value})} required />
+                <label className="font-semibold text-slate-700 block mb-1">{t('workflow.courtName')}*</label>
+                <input type="text" placeholder={t('workflow.courtNameExample')} className="w-full p-2 border border-slate-300 rounded font-bold" value={form.court_name} onChange={e => setForm({...form, court_name: e.target.value})} required />
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Letter Number:*</label>
-                <input type="text" placeholder="Court injunction letter / case number" className="w-full p-2 border border-slate-300 rounded font-mono" value={form.letter_number} onChange={e => setForm({...form, letter_number: e.target.value})} required />
+                <label className="font-semibold text-slate-700 block mb-1">{t('workflow.letterNumber')}*</label>
+                <input type="text" placeholder={t('workflow.courtLetterNumberPlaceholder')} className="w-full p-2 border border-slate-300 rounded font-mono" value={form.letter_number} onChange={e => setForm({...form, letter_number: e.target.value})} required />
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Tin Number:</label>
+                <label className="font-semibold text-slate-700 block mb-1">{t('workflow.tinNumber')}</label>
                 <input type="text" className="w-full p-2 border border-slate-300 rounded font-mono" value={form.tin_number} onChange={e => setForm({...form, tin_number: e.target.value})} />
               </div>
             </div>
 
             {/* Right Column: Court Address */}
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
-              <h4 className="text-[11px] font-bold text-slate-800">Address (Court Address)</h4>
+              <h4 className="text-[11px] font-bold text-slate-800">{t('workflow.courtAddress')}</h4>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <span className="font-semibold text-slate-700 block mb-1">Region:</span>
+                  <span className="font-semibold text-slate-700 block mb-1">{t('workflow.region')}</span>
                   <p className="w-full p-2 border border-slate-300 rounded bg-slate-100">{REGISTRY_REGION}</p>
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Zone:*</label>
+                  <label className="font-semibold text-slate-700 block mb-1">{t('workflow.zone')}*</label>
                   <input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.zone} onChange={e => setForm({...form, zone: e.target.value})} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <span className="font-semibold text-slate-700 block mb-1">City:</span>
+                  <span className="font-semibold text-slate-700 block mb-1">{t('workflow.city')}</span>
                   <p className="w-full p-2 border border-slate-300 rounded bg-slate-100">{REGISTRY_CITY}</p>
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Sub City:</label>
+                  <label className="font-semibold text-slate-700 block mb-1">{t('workflow.subCity')}</label>
                   <input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.sub_city} onChange={e => setForm({...form, sub_city: e.target.value})} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Woreda:</label>
+                  <label className="font-semibold text-slate-700 block mb-1">{t('workflow.woreda')}</label>
                   <input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.woreda} onChange={e => setForm({...form, woreda: e.target.value})} />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Kebele:</label>
+                  <label className="font-semibold text-slate-700 block mb-1">{t('workflow.kebele')}</label>
                   <input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.kebele} onChange={e => setForm({...form, kebele: e.target.value})} />
                 </div>
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Street Name:</label>
+                <label className="font-semibold text-slate-700 block mb-1">{t('workflow.streetName')}</label>
                 <input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.street_name} onChange={e => setForm({...form, street_name: e.target.value})} />
               </div>
               <div className="grid grid-cols-3 gap-2.5">
-                <div><label className="font-semibold text-slate-700 block mb-1">Street Number:</label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.street_number} onChange={e => setForm({...form, street_number: e.target.value})} /></div>
-                <div><label className="font-semibold text-slate-700 block mb-1">House Number:</label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.house_number} onChange={e => setForm({...form, house_number: e.target.value})} /></div>
-                <div><label className="font-semibold text-slate-700 block mb-1">P.O.BOX:</label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.po_box} onChange={e => setForm({...form, po_box: e.target.value})} /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.streetNumber')}</label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.street_number} onChange={e => setForm({...form, street_number: e.target.value})} /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.houseNumber')}</label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.house_number} onChange={e => setForm({...form, house_number: e.target.value})} /></div>
+                <div><label className="font-semibold text-slate-700 block mb-1">{t('workflow.poBox')}</label><input type="text" className="w-full p-2 border border-slate-300 rounded" value={form.po_box} onChange={e => setForm({...form, po_box: e.target.value})} /></div>
               </div>
             </div>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
-            <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-100 rounded font-bold">Cancel</button>
+            <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-100 rounded font-bold">{t('workflow.cancel')}</button>
             <button type="submit" disabled={saving} className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold flex items-center gap-1.5 shadow-sm">
-              <Save className="w-4 h-4" /> {saving ? 'Saving...' : 'Save'}
+              <Save className="w-4 h-4" /> {saving ? t('workflow.saving') : t('workflow.save')}
             </button>
           </div>
         </form>
@@ -2753,7 +2765,7 @@ function CourtInjunctionModalMatching({ txn, initialInjunction, onClose, onSaved
 // ═════════════════════════════════════════════════════════════════════════════
 // 6. COURT INJUNCTION RELEASE MODAL: Matching Screenshot 2 (Cancel/Release)
 // ═════════════════════════════════════════════════════════════════════════════
-function CourtInjunctionReleaseModal({ injunction, onClose, onSaved }) {
+function CourtInjunctionReleaseModal({ injunction, onClose, onSaved, t }) {
   let meta = {};
   if (injunction.description) {
     try { if (injunction.description.startsWith('{')) meta = JSON.parse(injunction.description); } catch(e){}
@@ -2766,20 +2778,20 @@ function CourtInjunctionReleaseModal({ injunction, onClose, onSaved }) {
   const handleRelease = async (e) => {
     e.preventDefault();
     if (!releaseLetterNo) {
-      toast.error('Release Letter Number is required');
+      toast.error(t('workflow.releaseInjunctionLetterRequired'));
       return;
     }
-    if (!window.confirm('Are you sure you want to release and cancel this court injunction?')) return;
+    if (!window.confirm(t('workflow.releaseInjunctionConfirm'))) return;
 
     setSaving(true);
     try {
       await API.post(`/injunctions/${injunction.id}/cancel`, {
         cancellation_reference: `Release Letter: ${releaseLetterNo} (Date: ${releaseDate})`
       });
-      toast.success('✅ Court injunction cancelled/released successfully');
+      toast.success(`✅ ${t('workflow.courtInjunctionReleased')}`);
       onSaved();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to cancel court injunction');
+      toast.error(err.response?.data?.message || t('workflow.failedCancelInjunction'));
     } finally {
       setSaving(false);
     }
@@ -2790,7 +2802,7 @@ function CourtInjunctionReleaseModal({ injunction, onClose, onSaved }) {
       <div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl">
           <div className="border border-blue-400 bg-blue-50/80 px-3 py-1 rounded">
-            <h3 className="font-bold text-xs text-blue-950">Court Injunction Cancellation</h3>
+            <h3 className="font-bold text-xs text-blue-950">{t('workflow.courtInjunctionCancellation')}</h3>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
         </div>
@@ -2799,46 +2811,46 @@ function CourtInjunctionReleaseModal({ injunction, onClose, onSaved }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Left Column matching Screenshot 2 */}
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
-              <h4 className="text-[11px] font-bold text-slate-800">Court Injunction Information</h4>
+              <h4 className="text-[11px] font-bold text-slate-800">{t('workflow.courtInjunctionInformation')}</h4>
               <div>
-                <span className="font-semibold text-slate-600 block">Right Holder:</span>
+                <span className="font-semibold text-slate-600 block">{t('workflow.rightHolder')}</span>
                 <span className="font-bold text-slate-800">{meta.right_holder || 'Solomon G/Medhen OldPossession'}</span>
               </div>
               <div>
-                <span className="font-semibold text-slate-600 block">Court Name:*</span>
+                <span className="font-semibold text-slate-600 block">{t('workflow.courtName')}*</span>
                 <span className="font-bold text-slate-800">{injunction.court_name}</span>
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Release Letter No:*</label>
-                <input type="text" placeholder="Court cancellation / release letter #" value={releaseLetterNo} onChange={e => setReleaseLetterNo(e.target.value)} className="w-full p-2 border border-slate-300 rounded font-mono" required />
+                <label className="font-semibold text-slate-700 block mb-1">{t('workflow.releaseLetterNo')}*</label>
+                <input type="text" placeholder={t('workflow.courtReleaseLetterPlaceholder')} value={releaseLetterNo} onChange={e => setReleaseLetterNo(e.target.value)} className="w-full p-2 border border-slate-300 rounded font-mono" required />
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Release Date:*</label>
+                <label className="font-semibold text-slate-700 block mb-1">{t('workflow.releaseDate')}*</label>
                 <input type="date" value={releaseDate} onChange={e => setReleaseDate(e.target.value)} className="w-full p-2 border border-slate-300 rounded" required />
               </div>
             </div>
 
             {/* Right Column: Court Address info matching Screenshot 2 */}
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-              <h4 className="text-[11px] font-bold text-slate-800">Address Information</h4>
+              <h4 className="text-[11px] font-bold text-slate-800">{t('workflow.addressInformation')}</h4>
               <div className="grid grid-cols-2 gap-2 text-slate-700">
-                <div><span className="text-slate-500 block">Region:</span> {REGISTRY_REGION}</div>
-                <div><span className="text-slate-500 block">Zone:</span> {meta.zone || 'South Wollo'}</div>
-                <div><span className="text-slate-500 block">City:</span> {REGISTRY_CITY}</div>
-                <div><span className="text-slate-500 block">Sub-City:</span> {meta.sub_city || '—'}</div>
-                <div><span className="text-slate-500 block">Woreda:</span> {meta.woreda || '—'}</div>
-                <div><span className="text-slate-500 block">Kebele:</span> {meta.kebele || '—'}</div>
-                <div><span className="text-slate-500 block">Street:</span> {meta.street_name || '—'}</div>
-                <div><span className="text-slate-500 block">House #:</span> {meta.house_number || '—'}</div>
-                <div><span className="text-slate-500 block">P.O.BOX:</span> {meta.po_box || '—'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.region')}</span> {REGISTRY_REGION}</div>
+                <div><span className="text-slate-500 block">{t('workflow.zone')}</span> {meta.zone || 'South Wollo'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.city')}</span> {REGISTRY_CITY}</div>
+                <div><span className="text-slate-500 block">{t('workflow.subCity')}</span> {meta.sub_city || '—'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.woreda')}</span> {meta.woreda || '—'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.kebele')}</span> {meta.kebele || '—'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.streetName')}</span> {meta.street_name || '—'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.houseNumber')}</span> {meta.house_number || '—'}</div>
+                <div><span className="text-slate-500 block">{t('workflow.poBox')}</span> {meta.po_box || '—'}</div>
               </div>
             </div>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
-            <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-100 rounded font-bold">Cancel</button>
+            <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-100 rounded font-bold">{t('workflow.cancel')}</button>
             <button type="submit" disabled={saving} className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded font-bold flex items-center gap-1">
-              <Check className="w-4 h-4" /> {saving ? 'Releasing...' : 'Save'}
+              <Check className="w-4 h-4" /> {saving ? t('workflow.releasing') : t('workflow.save')}
             </button>
           </div>
         </form>
@@ -2851,7 +2863,7 @@ function CourtInjunctionReleaseModal({ injunction, onClose, onSaved }) {
 // ═════════════════════════════════════════════════════════════════════════════
 // 7. GENERAL RESTRICTION MODAL: Matching Screenshot 3 (Add General Restriction)
 // ═════════════════════════════════════════════════════════════════════════════
-function GeneralRestrictionModalMatching({ txn, initialRestriction, onClose, onSaved }) {
+function GeneralRestrictionModalMatching({ txn, initialRestriction, onClose, onSaved, t }) {
   const isEditing = Boolean(initialRestriction && initialRestriction.id);
   const defaultHolder = txn.applicant_name ? `${txn.applicant_name} Lease` : 'Tsilahun Kebede Lease';
 
@@ -2867,10 +2879,10 @@ function GeneralRestrictionModalMatching({ txn, initialRestriction, onClose, onS
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.description) {
-      toast.error('Description is required');
+      toast.error(t('workflow.restrictionDescriptionRequired'));
       return;
     }
-    if (!window.confirm('Save this general restriction?')) return;
+    if (!window.confirm(t('workflow.saveRestrictionConfirm'))) return;
 
     setSaving(true);
     try {
@@ -2885,14 +2897,14 @@ function GeneralRestrictionModalMatching({ txn, initialRestriction, onClose, onS
 
       if (isEditing) {
         await API.put(`/restrictions/${initialRestriction.id}`, payload);
-        toast.success('✅ General restriction modified successfully');
+        toast.success(`✅ ${t('workflow.restrictionModified')}`);
       } else {
         await API.post('/restrictions', payload);
-        toast.success('✅ General restriction registered successfully');
+        toast.success(`✅ ${t('workflow.restrictionRegistered')}`);
       }
       onSaved();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to save general restriction');
+      toast.error(err.response?.data?.message || t('workflow.failedSaveRestriction'));
     } finally {
       setSaving(false);
     }
@@ -2903,48 +2915,48 @@ function GeneralRestrictionModalMatching({ txn, initialRestriction, onClose, onS
       <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full" onClick={e => e.stopPropagation()}>
         <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl">
           <div className="border border-blue-400 bg-blue-50/80 px-3 py-1 rounded">
-            <h3 className="font-bold text-xs text-blue-950">Add General Restriction</h3>
+            <h3 className="font-bold text-xs text-blue-950">{t('workflow.addGeneralRestriction')}</h3>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 text-xs space-y-4">
           <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
-            <h4 className="text-[11px] font-bold text-slate-800">Restriction Information</h4>
+            <h4 className="text-[11px] font-bold text-slate-800">{t('workflow.restrictionInformation')}</h4>
 
             <div>
-              <label className="font-semibold text-slate-700 block mb-1">Right Holder:</label>
+              <label className="font-semibold text-slate-700 block mb-1">{t('workflow.rightHolder')}</label>
               <input type="text" className="w-full p-2 border border-slate-300 rounded bg-slate-100 font-medium" value={form.right_holder} onChange={e => setForm({...form, right_holder: e.target.value})} />
             </div>
 
             <div>
-              <label className="font-semibold text-slate-700 block mb-1">Restriction Type:*</label>
+              <label className="font-semibold text-slate-700 block mb-1">{t('workflow.restrictionType')}*</label>
               <select className="w-full p-2 border border-slate-300 rounded bg-white font-medium" value={form.restriction_type} onChange={e => setForm({...form, restriction_type: e.target.value})}>
-                {RESTRICTION_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                {RESTRICTION_TYPES.map(type => <option key={type} value={type}>{t(`workflow.restrictionTypes.${type}`)}</option>)}
               </select>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Begin Life Span:*</label>
+                <label className="font-semibold text-slate-700 block mb-1">{t('workflow.beginLifeSpan')}*</label>
                 <input type="date" className="w-full p-2 border border-slate-300 rounded" value={form.begin_life_span} onChange={e => setForm({...form, begin_life_span: e.target.value})} required />
               </div>
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">End Life Span:*</label>
+                <label className="font-semibold text-slate-700 block mb-1">{t('workflow.endLifeSpan')}*</label>
                 <input type="date" className="w-full p-2 border border-slate-300 rounded" value={form.end_life_span} onChange={e => setForm({...form, end_life_span: e.target.value})} />
               </div>
             </div>
 
             <div>
-              <label className="font-semibold text-slate-700 block mb-1">Description:*</label>
-              <textarea rows={3} placeholder="Enter detailed restriction notes..." className="w-full p-2 border border-rose-300 rounded focus:border-blue-500" value={form.description} onChange={e => setForm({...form, description: e.target.value})} required />
+              <label className="font-semibold text-slate-700 block mb-1">{t('workflow.description')}*</label>
+              <textarea rows={3} placeholder={t('workflow.restrictionDescriptionPlaceholder')} className="w-full p-2 border border-rose-300 rounded focus:border-blue-500" value={form.description} onChange={e => setForm({...form, description: e.target.value})} required />
             </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
-            <button type="button" onClick={() => setForm({...form, description: '', begin_life_span: '', end_life_span: ''})} className="px-4 py-2 bg-slate-100 rounded font-bold">Reset</button>
+            <button type="button" onClick={() => setForm({...form, description: '', begin_life_span: '', end_life_span: ''})} className="px-4 py-2 bg-slate-100 rounded font-bold">{t('workflow.reset')}</button>
             <button type="submit" disabled={saving} className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold flex items-center gap-1">
-              <Save className="w-4 h-4" /> {saving ? 'Saving...' : 'Save'}
+              <Save className="w-4 h-4" /> {saving ? t('workflow.saving') : t('workflow.save')}
             </button>
           </div>
         </form>
@@ -2957,22 +2969,22 @@ function GeneralRestrictionModalMatching({ txn, initialRestriction, onClose, onS
 // ═════════════════════════════════════════════════════════════════════════════
 // 8. GENERAL RESTRICTION RELEASE MODAL
 // ═════════════════════════════════════════════════════════════════════════════
-function GeneralRestrictionReleaseModal({ restriction, onClose, onSaved }) {
+function GeneralRestrictionReleaseModal({ restriction, onClose, onSaved, t }) {
   const [releaseRef, setReleaseRef] = useState('');
   const [saving, setSaving] = useState(false);
 
   const handleRelease = async (e) => {
     e.preventDefault();
-    if (!window.confirm('Are you sure you want to cancel and release this general restriction?')) return;
+    if (!window.confirm(t('workflow.releaseRestrictionConfirm'))) return;
     setSaving(true);
     try {
       await API.post(`/restrictions/${restriction.id}/cancel`, {
         cancellation_reference: releaseRef || 'Administrative Cancellation Decision'
       });
-      toast.success('✅ General restriction released successfully');
+      toast.success(`✅ ${t('workflow.restrictionReleased')}`);
       onSaved();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to cancel restriction');
+      toast.error(err.response?.data?.message || t('workflow.failedCancelRestriction'));
     } finally {
       setSaving(false);
     }
@@ -2982,24 +2994,24 @@ function GeneralRestrictionReleaseModal({ restriction, onClose, onSaved }) {
     <div className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-3" onClick={onClose}>
       <div className="bg-white rounded-xl shadow-2xl max-w-md w-full" onClick={e => e.stopPropagation()}>
         <div className="px-5 py-3 border-b border-slate-200 bg-slate-100 flex items-center justify-between rounded-t-xl">
-          <h3 className="font-bold text-xs text-slate-800">Cancel General Restriction</h3>
+          <h3 className="font-bold text-xs text-slate-800">{t('workflow.cancelGeneralRestriction')}</h3>
           <button onClick={onClose}><X className="w-4 h-4 text-slate-400" /></button>
         </div>
         <form onSubmit={handleRelease} className="p-5 text-xs space-y-3">
           <p className="text-slate-600">
-            Confirm cancellation of <strong>{restriction.restriction_type}</strong>:
+            {t('workflow.restrictionConfirmCancellation', { restrictionType: t(`workflow.restrictionTypes.${restriction.restriction_type}`) })}
           </p>
           <div className="p-2.5 bg-slate-50 border rounded text-slate-700 italic">
             "{restriction.description}"
           </div>
           <div>
-            <label className="font-semibold text-slate-700 block mb-1">Cancellation Reference / Letter #:</label>
-            <input type="text" placeholder="e.g. Letter Ref # / Directive #" className="w-full p-2 border border-slate-300 rounded font-mono" value={releaseRef} onChange={e => setReleaseRef(e.target.value)} />
+            <label className="font-semibold text-slate-700 block mb-1">{t('workflow.cancellationReferenceLetter')}</label>
+            <input type="text" placeholder={t('workflow.restrictionReleaseReferencePlaceholder')} className="w-full p-2 border border-slate-300 rounded font-mono" value={releaseRef} onChange={e => setReleaseRef(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
-            <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-100 rounded font-bold">Cancel</button>
+            <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-100 rounded font-bold">{t('workflow.cancel')}</button>
             <button type="submit" disabled={saving} className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded font-bold">
-              {saving ? 'Releasing...' : 'Confirm Release'}
+              {saving ? t('workflow.releasing') : t('workflow.confirmRelease')}
             </button>
           </div>
         </form>
@@ -3012,7 +3024,7 @@ function GeneralRestrictionReleaseModal({ restriction, onClose, onSaved }) {
 // ═════════════════════════════════════════════════════════════════════════════
 // 9. DIGITIZE / UPLOAD DOCUMENT MODAL (Registration Officer)
 // ═════════════════════════════════════════════════════════════════════════════
-function DigitizeDocumentModal({ txn, onClose, onSaved }) {
+function DigitizeDocumentModal({ txn, onClose, onSaved, t }) {
   const [category, setCategory] = useState('RRR');
   const [documentType, setDocumentType] = useState('Lease Contract Agreement (የሊዝ ውል)');
   const [customDocType, setCustomDocType] = useState('');
@@ -3069,7 +3081,7 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
     if (e.target.files && e.target.files[0]) {
       const selectedFile = e.target.files[0];
       if (selectedFile.size > 10 * 1024 * 1024) {
-        toast.error('File size must not exceed 10MB');
+        toast.error(t('workflow.fileSizeLimit'));
         return;
       }
       setFile(selectedFile);
@@ -3082,7 +3094,7 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       const droppedFile = e.dataTransfer.files[0];
       if (droppedFile.size > 10 * 1024 * 1024) {
-        toast.error('File size must not exceed 10MB');
+        toast.error(t('workflow.fileSizeLimit'));
         return;
       }
       setFile(droppedFile);
@@ -3093,12 +3105,12 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
     e.preventDefault();
     const finalDocType = documentType === 'Other' ? customDocType.trim() : documentType;
     if (!finalDocType) {
-      toast.error('Please specify a document type');
+      toast.error(t('workflow.specifyDocumentType'));
       return;
     }
 
     if (!file) {
-      toast.error('Please select or upload a document file to digitize');
+      toast.error(t('workflow.selectDocumentToDigitize'));
       return;
     }
 
@@ -3126,11 +3138,11 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
 
-      toast.success('✅ Document successfully digitized and attached to transaction!');
+      toast.success(`✅ ${t('workflow.documentDigitizedSuccess')}`);
       onSaved();
     } catch (err) {
       console.error('Digitize document error:', err);
-      toast.error(err.response?.data?.message || 'Failed to digitize document');
+      toast.error(err.response?.data?.message || t('workflow.failedDigitizeDocument'));
     } finally {
       setSubmitting(false);
     }
@@ -3144,8 +3156,8 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
           <div className="flex items-center gap-2">
             <Scan className="w-5 h-5 text-blue-200" />
             <div>
-              <h3 className="font-bold text-sm">Digitize & Upload Document</h3>
-              <p className="text-[11px] text-blue-100">Attach scanned physical files, agreements, and certificates to this transaction</p>
+              <h3 className="font-bold text-sm">{t('workflow.digitizeUploadTitle')}</h3>
+              <p className="text-[11px] text-blue-100">{t('workflow.attachScannedDocuments')}</p>
             </div>
           </div>
           <button onClick={onClose} className="p-1 rounded-lg hover:bg-white/10 text-white/80 hover:text-white">
@@ -3157,15 +3169,15 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
           {/* Reference Meta Banner */}
           <div className="grid grid-cols-3 gap-3 p-3 bg-blue-50/70 border border-blue-200 rounded-lg text-[11px]">
             <div>
-              <span className="text-blue-900/70 block font-semibold">Transaction ID:</span>
+              <span className="text-blue-900/70 block font-semibold">{t('workflow.transactionIdLabel')}</span>
               <span className="font-mono font-bold text-blue-950 truncate block">{txn.transaction_number}</span>
             </div>
             <div>
-              <span className="text-blue-900/70 block font-semibold">Application Number:</span>
+              <span className="text-blue-900/70 block font-semibold">{t('workflow.applicationNumberLabel')}</span>
               <span className="font-mono font-bold text-blue-950 truncate block">{txn.application_number || '—'}</span>
             </div>
             <div>
-              <span className="text-blue-900/70 block font-semibold">Parcel UPID:</span>
+              <span className="text-blue-900/70 block font-semibold">{t('workflow.parcelUpidLabel')}</span>
               <span className="font-mono font-bold text-blue-950 truncate block">{txn.parcel_code || '—'}</span>
             </div>
           </div>
@@ -3173,13 +3185,13 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
           {/* 1. Category Selection */}
           <div>
             <label className="font-bold text-slate-800 block mb-1.5">
-              1. Document Category <span className="text-rose-500">*</span>
+              {t('workflow.stepDocumentCategory')} <span className="text-rose-500">*</span>
             </label>
             <div className="grid grid-cols-3 gap-2.5">
               {[
-                { id: 'RRR', label: 'RRR / Rights & Contracts', desc: 'Leases, sales, mortgages, court orders' },
-                { id: 'PARCEL', label: 'Parcel / Cadastre', desc: 'Surveys, site demarcation, old deeds' },
-                { id: 'APPLICANT', label: 'Applicant / Legal Party', desc: 'IDs, power of attorney, marriages' },
+                { id: 'RRR', label: t('workflow.rrrCategory'), desc: t('workflow.rrrCategoryDescription') },
+                { id: 'PARCEL', label: t('workflow.parcelCategory'), desc: t('workflow.parcelCategoryDescription') },
+                { id: 'APPLICANT', label: t('workflow.applicantCategory'), desc: t('workflow.applicantCategoryDescription') },
               ].map(cat => (
                 <button
                   type="button"
@@ -3204,7 +3216,7 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="font-bold text-slate-800 block mb-1">
-                2. Document Type <span className="text-rose-500">*</span>
+                {t('workflow.stepDocumentType')} <span className="text-rose-500">*</span>
               </label>
               <select
                 value={documentType}
@@ -3213,18 +3225,18 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
                 required
               >
                 {(CATEGORY_DOC_TYPES[category] || []).map(dt => (
-                  <option key={dt} value={dt}>{dt}</option>
+                  <option key={dt} value={dt}>{t(`workflow.digitizedDocumentTypes.${dt}`) === `workflow.digitizedDocumentTypes.${dt}` ? dt : t(`workflow.digitizedDocumentTypes.${dt}`)}</option>
                 ))}
               </select>
             </div>
 
             <div>
               <label className="font-semibold text-slate-700 block mb-1">
-                Document Reference # (Optional):
+                {t('workflow.documentReferenceOptional')}
               </label>
               <input
                 type="text"
-                placeholder="e.g. DOC-2026-0045, Letter Ref #"
+                placeholder={t('workflow.documentReferencePlaceholder')}
                 value={referenceNumber}
                 onChange={e => setReferenceNumber(e.target.value)}
                 className="w-full p-2 border border-slate-300 rounded text-xs font-mono"
@@ -3234,10 +3246,10 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
 
           {documentType === 'Other' && (
             <div>
-              <label className="font-bold text-slate-800 block mb-1">Specify Custom Document Type <span className="text-rose-500">*</span></label>
+              <label className="font-bold text-slate-800 block mb-1">{t('workflow.specifyCustomDocumentType')} <span className="text-rose-500">*</span></label>
               <input
                 type="text"
-                placeholder="Enter custom document title"
+                placeholder={t('workflow.customDocumentTitlePlaceholder')}
                 value={customDocType}
                 onChange={e => setCustomDocType(e.target.value)}
                 className="w-full p-2 border border-slate-300 rounded text-xs"
@@ -3250,11 +3262,11 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="font-semibold text-slate-700 block mb-1">
-                Physical Storage Location (Optional):
+                {t('workflow.physicalStorageLocation')}
               </label>
               <input
                 type="text"
-                placeholder="e.g. Archive Room 2 / Cabinet 5 / Folder #12"
+                placeholder={t('workflow.archiveLocationPlaceholder')}
                 value={physicalLocation}
                 onChange={e => setPhysicalLocation(e.target.value)}
                 className="w-full p-2 border border-slate-300 rounded text-xs"
@@ -3263,11 +3275,11 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
 
             <div>
               <label className="font-semibold text-slate-700 block mb-1">
-                Description / Digitization Notes:
+                {t('workflow.digitizationNotes')}
               </label>
               <input
                 type="text"
-                placeholder="e.g. Scanned original deed verified against city archives"
+                placeholder={t('workflow.documentNotesPlaceholder')}
                 value={description}
                 onChange={e => setDescription(e.target.value)}
                 className="w-full p-2 border border-slate-300 rounded text-xs"
@@ -3278,7 +3290,7 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
           {/* 4. Drag & Drop File Upload / Scanner Area */}
           <div>
             <label className="font-bold text-slate-800 block mb-1.5">
-              3. Scanned File / Document Upload <span className="text-rose-500">*</span>
+              {t('workflow.stepScannedFileUpload')} <span className="text-rose-500">*</span>
             </label>
             <div
               onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); }}
@@ -3309,7 +3321,7 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
                     type="button"
                     onClick={() => setFile(null)}
                     className="p-1 text-slate-400 hover:text-rose-600 rounded"
-                    title="Remove File"
+                    title={t('workflow.removeFile')}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -3320,13 +3332,13 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
                     <Upload className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="font-bold text-slate-700">Click to browse</span> or drag and drop scanned file here
+                    <span className="font-bold text-slate-700">{t('workflow.clickToBrowse')}</span> {t('workflow.dragAndDrop')}
                   </div>
                   <p className="text-[10px] text-slate-400">
-                    Supports PDF, PNG, JPG, JPEG, DOC, DOCX (Max 10MB) • High-res 300 DPI scan recommended
+                    {t('workflow.fileTypeSupport')} • {t('workflow.highResolutionScanRecommended')}
                   </p>
                   <label className="inline-block mt-1 px-4 py-1.5 bg-white border border-slate-300 rounded text-slate-700 font-semibold cursor-pointer hover:bg-slate-100 shadow-sm text-xs">
-                    Browse File
+                    {t('workflow.browseFile')}
                     <input
                       type="file"
                       className="hidden"
@@ -3347,7 +3359,7 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
               disabled={submitting}
               className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-bold"
             >
-              Cancel
+              {t('workflow.cancel')}
             </button>
             <button
               type="submit"
@@ -3355,7 +3367,7 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
               className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50"
             >
               <Scan className="w-3.5 h-3.5" />
-              {submitting ? 'Digitizing & Uploading...' : 'Digitize & Save Document'}
+              {submitting ? t('workflow.digitizingUploading') : t('workflow.digitizeSaveDocument')}
             </button>
           </div>
         </form>
@@ -3368,7 +3380,7 @@ function DigitizeDocumentModal({ txn, onClose, onSaved }) {
 // ═════════════════════════════════════════════════════════════════════════════
 // 10. PREVIEW DOCUMENT MODAL
 // ═════════════════════════════════════════════════════════════════════════════
-function PreviewDocumentModal({ doc, onClose }) {
+function PreviewDocumentModal({ doc, onClose, t }) {
   const token = localStorage.getItem('crprs_token') || '';
   const previewUrl = `/api/documents/${doc.id}/preview?token=${token}`;
   const downloadUrl = `/api/documents/${doc.id}/download?token=${token}`;
@@ -3383,9 +3395,9 @@ function PreviewDocumentModal({ doc, onClose }) {
             <FileText className="w-4 h-4 text-blue-700 shrink-0" />
             <div className="truncate">
               <h3 className="font-bold text-xs text-slate-800 truncate">
-                {doc.document_type || doc.documentType || 'Document'} — {doc.file_name || doc.fileName}
+                {doc.document_type || doc.documentType || t('workflow.document')} — {doc.file_name || doc.fileName}
               </h3>
-              <p className="text-[10px] text-slate-500 font-mono">Ref: {doc.reference_number || doc.referenceNumber || '—'}</p>
+              <p className="text-[10px] text-slate-500 font-mono">{t('workflow.referenceShort')} {doc.reference_number || doc.referenceNumber || '—'}</p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -3395,13 +3407,13 @@ function PreviewDocumentModal({ doc, onClose }) {
               rel="noopener noreferrer"
               className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold text-xs flex items-center gap-1 shadow-sm"
             >
-              <Download className="w-3.5 h-3.5" /> Download
+              <Download className="w-3.5 h-3.5" /> {t('workflow.download')}
             </a>
             <button
               onClick={() => window.open(previewUrl, '_blank')}
               className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold text-xs flex items-center gap-1 shadow-sm"
             >
-              <ExternalLink className="w-3.5 h-3.5" /> Open Tab
+              <ExternalLink className="w-3.5 h-3.5" /> {t('workflow.openNewTab')}
             </button>
             <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-700">
               <X className="w-5 h-5" />
@@ -3429,10 +3441,10 @@ function PreviewDocumentModal({ doc, onClose }) {
         {/* Footer */}
         <div className="px-5 py-2.5 bg-slate-50 border-t border-slate-200 flex justify-between items-center text-[11px] text-slate-600">
           <div>
-            Category: <strong className="text-slate-800">{doc.category || '—'}</strong> • Uploader: <strong className="text-slate-800">{doc.uploader_name || doc.uploader_role || 'Front Desk / Intake'}</strong>
+            {t('workflow.category')}: <strong className="text-slate-800">{doc.category ? t(`workflow.documentCategories.${doc.category}`) : '—'}</strong> • {t('workflow.sourceUploader')}: <strong className="text-slate-800">{doc.uploader_name || doc.uploader_role || t('workflow.frontDeskIntake')}</strong>
           </div>
           <button onClick={onClose} className="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 font-bold rounded text-xs text-slate-700">
-            Close
+            {t('workflow.close')}
           </button>
         </div>
       </div>
